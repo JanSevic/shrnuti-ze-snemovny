@@ -171,19 +171,28 @@ def record(kind, label, m):
     print(f"  {label}\n      {m}", flush=True)
 
 
-def main(n_pn, n_law):
+def main(n_pn, n_law, periods="10,9"):
     r = get(f"{config.OPENDATA_BASE}/sd.zip")
     sd = list(iter_records(zipfile.ZipFile(io.BytesIO(r.content)).read("sd_dokument.unl")))
     r = get(f"{config.OPENDATA_BASE}/tisky.zip")
     tisky = list(iter_records(zipfile.ZipFile(io.BytesIO(r.content)).read("tisky.unl")))
-    for obd, org in ((10, "174"), (9, "173")):
+    for obd in [int(x) for x in str(periods).split(",")]:
+        org = str(obd + 164)
         section(f"Pozměňovací návrhy, {obd}. období (vzorek {n_pn}, rovnoměrně od nejnovějších)")
         pn = sorted((x for x in sd if x[1] == org and x[3] == "13"), key=lambda x: -int(x[2]))
         for x in pn[:: max(1, len(pn) // n_pn)][:n_pn]:
             fl = files_on(f"{BASE}/sqw/sd.sqw?cd={x[2]}&o={obd}")
             pick = [f for f in fl if re.search(r"\.docx?$", f[1], re.I)] or fl
+            pdfs = [f for f in fl if f[1].lower().endswith(".pdf")]
             for h, name in pick[:1]:
                 f = get(h)
+                if f is not None and f.content[:2] == b"PK" and pdfs and "core" not in docx_meta(f.content):
+                    p = get(pdfs[0][0])  # DOCX bez metadat – zkusit PDF téhož dokumentu
+                    if p is not None:
+                        try:
+                            record(f"PN {obd} PDF", f"SD {x[2]} {pdfs[0][1]} (DOCX bez metadat)", meta(p.content, pdfs[0][1]))
+                        except Exception as e:
+                            print(f"  SD {x[2]} PDF: !! {e}")
                 if f is not None:
                     try:
                         record(f"PN {obd}", f"SD {x[2]} tisk {x[6]} osoba {x[7]} {name} {len(f.content)} B", meta(f.content, name))
@@ -212,6 +221,6 @@ def main(n_pn, n_law):
 
 
 if __name__ == "__main__":
-    a = [int(x) for x in sys.argv[1:]]
-    main(*(a + [30, 10][len(a):])[:2])
+    a = sys.argv[1:]
+    main(*([int(x) for x in a[:2]] + [30, 10][len(a[:2]):]), *(a[2:3] or ["10,9"]))
     print("\n===== KONEC")
