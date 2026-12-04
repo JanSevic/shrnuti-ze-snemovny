@@ -223,15 +223,15 @@ web běží, noční běh funguje. Aktuální stav:
 - **Shrnutí:** 10. období hotové (kromě schůzí mladších 14 dní), 9. období zhruba z poloviny,
   8. období čeká. Strop volání za noc je v proměnné repozitáře `SUMMARY_MAX_CALLS`
   (autor ji nastavil po přechodu na předplatné Max); časový strop `SUMMARY_MAX_MINUTES` 180.
-- **Rozpracováno – přehled návrhů osoby (nápad autora 4. 12. 2026):** ke každé osobě
-  (a) návrhy zákonů, které podala jako předkladatel/spolupředkladatel, a (b) písemné
-  pozměňovací návrhy (sněmovní dokumenty), každý se stručným shrnutím. Procedurální návrhy
-  z vystoupení do toho **nepatří** (jsou ve shrnutích projevů). Ještě nerozhodnuto:
-  zda u návrhů zákonů stačí název + stav + odkaz, nebo i shrnutí obsahu přes Claude;
-  zda shrnovat obsah pozměňovacích návrhů (jen v přiložených .docx/PDF, stovky až tisíce
-  za období – náklady); za která období. Struktura otevřených dat `tisky.zip` a
-  sněmovních dokumentů zatím neověřena (z prostředí Claude není psp.cz dostupné; autor
-  umí soubory stáhnout a poslat, nebo ověřit přes diagnostický workflow).
+- **Rozpracováno na větvi `navrhy` – přehled návrhů osoby (nápad autora 4. 12. 2026):** ke každé
+  osobě (a) návrhy zákonů, které podala jako předkladatel/spolupředkladatel, a (b) písemné
+  pozměňovací návrhy (sněmovní dokumenty), každý se shrnutím. Procedurální návrhy
+  z vystoupení do toho **nepatří** (jsou ve shrnutích projevů).
+  Rozhodnutí autora (4. 12. 2026): shrnutí obsahu přes Claude u návrhů zákonů **i** pozměňovacích
+  návrhů (shrnutí jsou hlavní přínos webu; prompt pro tohle použití se odladí společně);
+  období jen poslední 3 (8.–10.), možná jen 2 – upřesnit; ministrům se zobrazí i vládní návrhy,
+  které předložili; noční limit volání Claude dělit 50/50 mezi projevy a návrhy.
+  Nic se neimplementuje bez schváleného návrhu.
   *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
   - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
     id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,
@@ -244,8 +244,16 @@ web běží, noční běh funguje. Aktuální stav:
     406/172/98, vládní 355/361/86.
   - `sd.zip`: `sd_dokument(id_dokument, id_obdobi, cislo, typ, nazev, predkladatel, ct, id_x, end)`,
     typ 13 = písemný pozměňovací návrh, `id_x` = id_osoba autora (ověřeno 16 = 16 u Rakušana),
-    `ct` = číslo tisku. Jen jeden autor (spoluautoři jen v textu). Platnost podání (přihlášení
-    v rozpravě) se neeviduje. Počty PN (6.–10. obd.): 393/1812/3633/2814/1138.
+    `ct` = číslo tisku. Jen jeden autor (spoluautoři jen v textu). Počty PN (6.–10. obd.):
+    393/1812/3633/2814/1138.
+  - **Platnost podání PN** (`scripts/probe_platnost.py`): psp.cz ji u SD neeviduje (dokumentace k=1309,
+    stránka `sd.sqw?cd=&o=` stav nemá), ale **dá se odvodit** ze souhrnného tisku „Pozměňovací
+    a jiné návrhy“ (`tisky_za.id_druh = 10`, např. 488/7 v 9. obd.): platně podané návrhy jsou
+    v něm s odkazem „(SD 3118)“ a jménem poslance, který je přednesl (nemusí být autor), a písmenem
+    (C.1.). U 488/7 nalezeno 77 ze 134 SD k tisku (regex bral jen první číslo za „SD“ – možná
+    podhodnoceno). Návrh bez souhrnného tisku = zatím nepřednesen. Výjimka: státní rozpočet
+    (94/3 v 10. obd.) má návrhy v příloze PDF/XLSM, ne v DOCX. Doplňkově se přihlášení dá najít
+    ve stenoprotokolech („přihlásit k pozměňovacímu návrhu evidovanému pod číslem 1448“).
   - Popis PN (krátký text autora, často prázdný) je jen na webu: `sqw/ppn.sqw?id=<osoba>`
     (číslo, tisk, soubor, popis, datum) a na `historie.sqw`. Soubory: `sqw/text/orig2.sqw?idd=…`
     vrací přímo .docx (starší i .doc/.pdf); vzorek 4 PN: 500–8 400 slov. Text návrhu zákona:
