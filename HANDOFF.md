@@ -237,8 +237,11 @@ web běží, noční běh funguje. Aktuální stav:
   nabízí navíc oproti psp.cz (statistiky tam jsou také). Stará adresa `/psp-app/` nemá
   zůstat ani přesměrovat (rozhodnutí autora). Hotovo: repozitář přejmenoval autor; User-Agent,
   názvy v dokumentaci a package.json upraveny. Kód nemá absolutní cesty /psp-app/ a workflow
-  pracují s aktuálním repozitářem, takže přejmenování nic nerozbíjí. Zbývá: titulek a lišta
-  webu („Poslanci – hlasování a projevy“) – změna textu ve vzhledu, nejdřív se zeptat.
+  pracují s aktuálním repozitářem, takže přejmenování nic nerozbíjí. Titulek a lišta webu
+  (varianta A, schválil autor 4. 12. 2026): lišta „Shrnutí ze Sněmovny · hlasování a projevy“,
+  titulek „Shrnutí ze Sněmovny – hlasování a projevy“, podstránky „<název> – Shrnutí ze Sněmovny“.
+  Ověřeno 4. 12. 2026: www.jansevic.cz/shrnuti-ze-snemovny/ vrací 200, /psp-app/ i /PSP-app/ 404
+  (jansevic.cz a jansevic.github.io přesměrují 301 na www.jansevic.cz).
 - **Odloženo autorem:** jména adresátů ve shrnutích (viz část 5).
 - Větve `oprava-kontrola` (sloučená) a `ladeni-kontextu` (ladicí skript, nesloučit) zůstaly
   na GitHubu.

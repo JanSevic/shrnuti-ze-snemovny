@@ -84,7 +84,7 @@ function periodsPhrase(nums, id) {
 const voteLabel = (c) => META.vote_codes[c] || (c === "?" ? "neznámo" : c);
 
 function setTitle(t) {
-  document.title = t ? `${t} – Poslanci` : "Poslanci – hlasování a projevy";
+  document.title = t ? `${t} – Shrnutí ze Sněmovny` : "Shrnutí ze Sněmovny – hlasování a projevy";
 }
 
 // ---------------------------------------------------------------- router
