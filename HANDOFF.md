@@ -244,6 +244,16 @@ web běží, noční běh funguje. Aktuální stav:
   změny, komentáře ani cesty k souborům ve vzorku nebyly. psp.cz runnerům často neodpovídá
   (ConnectTimeout u každého druhého požadavku) – stahování souborů musí mít vlastní rozpočet
   a cache (soubory PN se nemění, stačí jednou).
+  *Vzorek 9. období (25 PN + 16 zákonů):* stejný obraz – organizace ministerstev u PN poslanců
+  (MZe, MV, MMR, ÚVČR, MPSV) i u poslaneckých návrhů (Úřad vlády); tentýž autor souboru
+  (JUDr. Jiří Beran, MF) u poslaneckých návrhů v 9. i 10. období – užitečné propojení přes
+  osoby; u vládních návrhů cesty k šablonám s uživatelským jménem (`file:///C:\Users\…`).
+  Hodnoty bez výpovědní hodnoty: „Autor“, „Microsoft Office User“, „python-docx“, „HP“.
+  **Rozhodnutí autora (4. 12. 2026) – zobrazení metadat, varianta (b):** u každého dokumentu
+  sbalitelné „Údaje ze souboru“ se všemi poli včetně jmen, bez hodnocení, a navíc zvýrazněné
+  upozornění, když organizace nebo autor ukazuje mimo Sněmovnu (ministerstvo, firma).
+  Automaticky se hodnotí jen organizace (u samotného jména nelze poznat příslušnost),
+  s poznámkou, že metadata jsou vodítko, ne důkaz. Metadata se nedávají do promptu shrnutí.
   *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
   - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
     id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,
