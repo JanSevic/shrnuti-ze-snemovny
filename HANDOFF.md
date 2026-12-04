@@ -232,6 +232,11 @@ web běží, noční běh funguje. Aktuální stav:
   za období – náklady); za která období. Struktura otevřených dat `tisky.zip` a
   sněmovních dokumentů zatím neověřena (z prostředí Claude není psp.cz dostupné; autor
   umí soubory stáhnout a poslat, nebo ověřit přes diagnostický workflow).
+- **Přejmenování (rozhodnutí autora 4. 12. 2026):** web se bude jmenovat „Shrnutí ze Sněmovny“,
+  adresa `shrnuti-ze-snemovny` (místo `psp-app`). Důvod: shrnutí projevů jsou to, co web
+  nabízí navíc oproti psp.cz (statistiky tam jsou také). Dotčeno: název repozitáře, cesta
+  webu (dnes https://jansevic.cz/psp-app/), titulek a texty webu, User-Agent pipeline,
+  dokumentace. Nerozhodnuto: zda stará adresa `/psp-app/` přesměruje na novou.
 - **Odloženo autorem:** jména adresátů ve shrnutích (viz část 5).
 - Větve `oprava-kontrola` (sloučená) a `ladeni-kontextu` (ladicí skript, nesloučit) zůstaly
   na GitHubu.
@@ -249,7 +254,7 @@ web běží, noční běh funguje. Aktuální stav:
 - Ověřování na reálných datech: workflow „Diagnostika dat osoby“ (`diag.yml`) – vypíše
   data osoby z hotového webu, `rec`/`steno_bod`/nadpisy stránek (`scripts/diag_turns.py`)
   nebo souhrn `--stats` do logu běhu (logy jsou čitelné přes `gh api .../jobs/<id>/logs`).
-- Web běží na https://www.ševic.eu/psp-app/ (GitHub Pages s vlastní doménou).
+- Web běží na https://jansevic.cz/psp-app/ (GitHub Pages s vlastní doménou).
 
 ## Kontrola správnosti dat (14. 11. 2026)
 
