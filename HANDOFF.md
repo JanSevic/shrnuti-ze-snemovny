@@ -215,19 +215,26 @@ Zjištění:
 - Ne všechno je ve stenozáznamu: např. výkřik o menopauze (Ševčík, 10. období) stenografové
   nezapsali; zachytí se jen ve shrnutích těch, kdo na něj reagovali.
 
-## 4. Další kroky (návrh pořadí)
+## 4. Stav a další kroky (k 4. 12. 2026)
 
-1. Ověřit body 1–5 na skutečných datech (lokálně `python -m pipeline build --periods 10`,
-   pak 9 a 8) a opravit parser. Do testů přidat skutečné vzorky HTML a UNL.
-2. Zkontrolovat výstup v prohlížeči na skutečných datech: přiřazení projevů ke správným
-   osobám a bodům, pokračování přes stránky, role předsedajícího, datumy a časy.
-3. Ověřit volání `claude` (bod 6) a zkusit shrnutí pár skutečných bodů. Kvalitu promptu
-   ukázat autorovi.
-4. Změřit velikost `dist/` a dobu běhu na plných datech. Pokud se nevejde do limitu,
-   **zeptat se autora**, ne rozhodovat sám.
-5. V repozitáři je potřeba (pokud už autor neudělal): Settings → Pages → Source = GitHub Actions;
-   secret `CLAUDE_CODE_OAUTH_TOKEN`; ruční spuštění workflow.
-6. Potvrdit s autorem body z části „Rozhodnuto bez výslovného souhlasu“.
+Původní kroky 1–6 (ověření na skutečných datech, nasazení, první shrnutí) jsou hotové;
+web běží, noční běh funguje. Aktuální stav:
+
+- **Shrnutí:** 10. období hotové (kromě schůzí mladších 14 dní), 9. období zhruba z poloviny,
+  8. období čeká. Strop volání za noc je v proměnné repozitáře `SUMMARY_MAX_CALLS`
+  (autor ji nastavil po přechodu na předplatné Max); časový strop `SUMMARY_MAX_MINUTES` 180.
+- **Rozpracováno – přehled návrhů osoby (nápad autora 4. 12. 2026):** ke každé osobě
+  (a) návrhy zákonů, které podala jako předkladatel/spolupředkladatel, a (b) písemné
+  pozměňovací návrhy (sněmovní dokumenty), každý se stručným shrnutím. Procedurální návrhy
+  z vystoupení do toho **nepatří** (jsou ve shrnutích projevů). Ještě nerozhodnuto:
+  zda u návrhů zákonů stačí název + stav + odkaz, nebo i shrnutí obsahu přes Claude;
+  zda shrnovat obsah pozměňovacích návrhů (jen v přiložených .docx/PDF, stovky až tisíce
+  za období – náklady); za která období. Struktura otevřených dat `tisky.zip` a
+  sněmovních dokumentů zatím neověřena (z prostředí Claude není psp.cz dostupné; autor
+  umí soubory stáhnout a poslat, nebo ověřit přes diagnostický workflow).
+- **Odloženo autorem:** jména adresátů ve shrnutích (viz část 5).
+- Větve `oprava-kontrola` (sloučená) a `ladeni-kontextu` (ladicí skript, nesloučit) zůstaly
+  na GitHubu.
 
 ## Přiřazení vystoupení k bodům (oprava 14. 11. 2026)
 
