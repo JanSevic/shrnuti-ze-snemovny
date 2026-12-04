@@ -278,6 +278,16 @@ Zjištěno, neřešeno (ke zvážení s autorem):
   92 ze 119 schůzí, 10. schůze 10. období 125 z 306 stránek). Neověřeno: zda psp.cz u
   čerstvých schůzí doplňuje `rec` postupně (např. 34. schůze 10. období 8 dní po konci:
   134 z 651 stránek bez `rec`) – sledovat řádek „Schůze zatím neuzavřené…“ v logu.
+- **Nekonkrétní adresáti ve shrnutích** („poslankyni vzkazuje“, „reaguje na dotaz poslance“),
+  řešeno 4. 12. 2026, odloženo autorem. Příčina: model vidí jen vystoupení jedné osoby a jméno
+  adresáta v textu často nezazní. Měření (10. období, 8 840 dvojic předchozí řečník → řečník,
+  `scripts/probe_context.py` na větvi `ladeni-kontextu`): adresát je často o 2–5 řečníků dřív
+  (řetězení faktických poznámek), takže samotný „předchozí řečník“ by vedl ke špatným jménům.
+  Zvažovaná varianta: seznam posledních ~6 řečníků rozpravy + očištěný konec předchozího
+  projevu (~50 slov) + poslední věta předsedajícího; autor ji zatím zamítl kvůli riziku chyb.
+  Zamýšlený postup: nejdřív otestovat lokálně přes subagenty, pak přeshrnout vše (verze promptu).
+- Texty posílané ke shrnutí obsahují značky stránek „*** Neprošlo jazykovou korekturou,
+  neautorizováno!“ – šum; odstranit až při příštím zvýšení verze promptu (změna textu = nové shrnutí).
 - `omluvy.unl` pro 9. období obsahuje každý záznam až ~2 000× (992 673 řádků, 28 573
   unikátních) – výsledek to nemění, jen log ukazuje přehnaný počet.
 
