@@ -232,6 +232,24 @@ web běží, noční běh funguje. Aktuální stav:
   za období – náklady); za která období. Struktura otevřených dat `tisky.zip` a
   sněmovních dokumentů zatím neověřena (z prostředí Claude není psp.cz dostupné; autor
   umí soubory stáhnout a poslat, nebo ověřit přes diagnostický workflow).
+  *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
+  - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
+    id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,
+    uplny_nazev_tisku, …, t_url, …), `predkladatel(id_tisk, id_osoba, poradi, typ)` – typ 1 =
+    připojil se později; podle dokumentace jen při více předkladatelích, jinak `tisky.id_osoba`;
+    u vládních návrhů je tam příslušný ministr. Tabulka `navrh_podpis` (zpětvzetí podpisu) je
+    v dokumentaci, ale v ZIPu chybí. Kontrola na V. Rakušanovi (10. obd.): psp.cz `tisky.sqw?nz=`
+    uvádí 24,120,138,146,205,206,214,313, `predkladatel` dává 24,25,120,146,205,206,214,313 –
+    rozdíl (25, 138) dořešit. Počty návrhů zákonů (8./9./10. obd.): poslanecké a jiné nevládní
+    406/172/98, vládní 355/361/86.
+  - `sd.zip`: `sd_dokument(id_dokument, id_obdobi, cislo, typ, nazev, predkladatel, ct, id_x, end)`,
+    typ 13 = písemný pozměňovací návrh, `id_x` = id_osoba autora (ověřeno 16 = 16 u Rakušana),
+    `ct` = číslo tisku. Jen jeden autor (spoluautoři jen v textu). Platnost podání (přihlášení
+    v rozpravě) se neeviduje. Počty PN (6.–10. obd.): 393/1812/3633/2814/1138.
+  - Popis PN (krátký text autora, často prázdný) je jen na webu: `sqw/ppn.sqw?id=<osoba>`
+    (číslo, tisk, soubor, popis, datum) a na `historie.sqw`. Soubory: `sqw/text/orig2.sqw?idd=…`
+    vrací přímo .docx (starší i .doc/.pdf); vzorek 4 PN: 500–8 400 slov. Text návrhu zákona:
+    `sqw/text/tiskt.sqw?O=<obd>&CT=<ct>&CT1=0` → PDF i DOCX (návrh + důvodová zpráva).
 - **Přejmenování (rozhodnutí autora 4. 12. 2026):** web se bude jmenovat „Shrnutí ze Sněmovny“,
   adresa `shrnuti-ze-snemovny` (místo `psp-app`). Důvod: shrnutí projevů jsou to, co web
   nabízí navíc oproti psp.cz (statistiky tam jsou také). Stará adresa `/psp-app/` nemá
