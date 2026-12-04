@@ -23,6 +23,9 @@ on:
       kontrola:
         description: "Kontrola správnosti dat pro období, např. 8 9 10 (prázdné = přeskočit)"
         default: ""
+      skript:
+        description: "Ladicí skript ze scripts/ s argumenty, např. probe_context.py 10 40 (prázdné = přeskočit)"
+        default: ""
 
 permissions:
   contents: read
@@ -42,7 +45,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - name: Obnovení cache stažených dat
-        if: inputs.turny != '' || inputs.kontrola != ''
+        if: inputs.turny != '' || inputs.kontrola != '' || inputs.skript != ''
         uses: actions/cache/restore@v5
         with:
           path: cache
@@ -79,3 +82,8 @@ jobs:
         run: |
           PYTHONPATH=. python scripts/audit.py ${{ inputs.kontrola }}
           PYTHONPATH=. python scripts/audit_probe.py ${{ inputs.kontrola }}
+      - name: Ladicí skript
+        if: inputs.skript != ''
+        env:
+          PSP_CACHE_DIR: ${{ github.workspace }}/cache
+        run: PYTHONPATH=. python scripts/${{ inputs.skript }}
