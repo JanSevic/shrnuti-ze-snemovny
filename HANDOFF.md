@@ -236,7 +236,7 @@ web běží, noční běh funguje. Aktuální stav:
   adresa `shrnuti-ze-snemovny` (místo `psp-app`). Důvod: shrnutí projevů jsou to, co web
   nabízí navíc oproti psp.cz (statistiky tam jsou také). Dotčeno: název repozitáře, cesta
   webu (dnes https://jansevic.cz/psp-app/), titulek a texty webu, User-Agent pipeline,
-  dokumentace. Nerozhodnuto: zda stará adresa `/psp-app/` přesměruje na novou.
+  dokumentace. Stará adresa `/psp-app/` nemá zůstat ani přesměrovat (rozhodnutí autora).
 - **Odloženo autorem:** jména adresátů ve shrnutích (viz část 5).
 - Větve `oprava-kontrola` (sloučená) a `ladeni-kontextu` (ladicí skript, nesloučit) zůstaly
   na GitHubu.
