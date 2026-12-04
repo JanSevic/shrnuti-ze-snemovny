@@ -1,4 +1,4 @@
-# Předávací dokument – PSP-app (stav k 13. 11. 2026)
+# Předávací dokument – Shrnutí ze Sněmovny, dříve PSP-app (založeno 13. 11. 2026)
 
 Projekt vznikl v prostředí, odkud **nebyl dosažitelný psp.cz** (blokovaný proxy) a nefungoval
 GitHub CLI. Proto kód nikdy neběžel proti skutečným datům. Ověřený je jen proti napodobenině
@@ -32,7 +32,7 @@ Upřesnění z doptávání (odpovědi autora):
 | Kdo má stránku | **Všichni mluvčí** včetně neposlanců (ministři, hosté) a vystoupení **v roli předsedajícího** |
 | Více období | **Samostatná stránka za každé období** |
 | Funkce navíc | Filtry v hlasování, statistiky poslance, fulltext v projevech, seznam a hledání poslanců |
-| Hosting | GitHub Pages, repo `JanSevic/PSP-app` |
+| Hosting | GitHub Pages, repo `JanSevic/shrnuti-ze-snemovny` (do 4. 12. 2026 `PSP-app`) |
 | Čas běhu | Půlnoc **pražského času** (i po změně na letní čas) |
 | Vzhled | Zatím bez požadavků, ladit se bude společně později |
 
@@ -234,9 +234,11 @@ web běží, noční běh funguje. Aktuální stav:
   umí soubory stáhnout a poslat, nebo ověřit přes diagnostický workflow).
 - **Přejmenování (rozhodnutí autora 4. 12. 2026):** web se bude jmenovat „Shrnutí ze Sněmovny“,
   adresa `shrnuti-ze-snemovny` (místo `psp-app`). Důvod: shrnutí projevů jsou to, co web
-  nabízí navíc oproti psp.cz (statistiky tam jsou také). Dotčeno: název repozitáře, cesta
-  webu (dnes https://jansevic.cz/psp-app/), titulek a texty webu, User-Agent pipeline,
-  dokumentace. Stará adresa `/psp-app/` nemá zůstat ani přesměrovat (rozhodnutí autora).
+  nabízí navíc oproti psp.cz (statistiky tam jsou také). Stará adresa `/psp-app/` nemá
+  zůstat ani přesměrovat (rozhodnutí autora). Hotovo: repozitář přejmenoval autor; User-Agent,
+  názvy v dokumentaci a package.json upraveny. Kód nemá absolutní cesty /psp-app/ a workflow
+  pracují s aktuálním repozitářem, takže přejmenování nic nerozbíjí. Zbývá: titulek a lišta
+  webu („Poslanci – hlasování a projevy“) – změna textu ve vzhledu, nejdřív se zeptat.
 - **Odloženo autorem:** jména adresátů ve shrnutích (viz část 5).
 - Větve `oprava-kontrola` (sloučená) a `ladeni-kontextu` (ladicí skript, nesloučit) zůstaly
   na GitHubu.
@@ -254,7 +256,7 @@ web běží, noční běh funguje. Aktuální stav:
 - Ověřování na reálných datech: workflow „Diagnostika dat osoby“ (`diag.yml`) – vypíše
   data osoby z hotového webu, `rec`/`steno_bod`/nadpisy stránek (`scripts/diag_turns.py`)
   nebo souhrn `--stats` do logu běhu (logy jsou čitelné přes `gh api .../jobs/<id>/logs`).
-- Web běží na https://jansevic.cz/psp-app/ (GitHub Pages s vlastní doménou).
+- Web běží na https://jansevic.cz/shrnuti-ze-snemovny/ (GitHub Pages s vlastní doménou; do 4. 12. 2026 /psp-app/).
 
 ## Kontrola správnosti dat (14. 11. 2026)
 

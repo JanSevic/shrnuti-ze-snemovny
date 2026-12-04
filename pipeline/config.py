@@ -36,7 +36,7 @@ OUTAGE_FAILS = int(os.environ.get("PSP_OUTAGE_FAILS", "8"))
 OUTAGE_PROBE_MINUTES = float(os.environ.get("PSP_OUTAGE_PROBE_MINUTES", "10"))
 USER_AGENT = os.environ.get(
     "PSP_USER_AGENT",
-    "PSP-app (https://github.com/JanSevic/PSP-app; nocni zpracovani otevrenych dat)",
+    "Shrnuti ze Snemovny (https://github.com/JanSevic/shrnuti-ze-snemovny; nocni zpracovani otevrenych dat)",
 )
 
 # Opakované stahování. psp.cz nepodporuje podmíněné požadavky (vždy vrací celý

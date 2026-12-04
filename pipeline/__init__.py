@@ -1,1 +1,1 @@
-"""Zpracování otevřených dat Poslanecké sněmovny pro web PSP-app."""
+"""Zpracování otevřených dat Poslanecké sněmovny pro web Shrnutí ze Sněmovny."""

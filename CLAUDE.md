@@ -1,4 +1,6 @@
-# PSP-app – kontext pro Claude Code
+# Shrnutí ze Sněmovny (dříve PSP-app) – kontext pro Claude Code
+
+Repozitář `JanSevic/shrnuti-ze-snemovny`, web https://jansevic.cz/shrnuti-ze-snemovny/.
 
 Webová aplikace s přehledem hlasování a projevů v Poslanecké sněmovně PČR po jednotlivých
 osobách a volebních obdobích. Data se stahují každou noc přes GitHub Actions z otevřených dat

@@ -1,4 +1,6 @@
-# PSP-app – hlasování a projevy poslanců
+# Shrnutí ze Sněmovny – hlasování, projevy a jejich shrnutí po poslancích
+
+Web: https://jansevic.cz/shrnuti-ze-snemovny/ (dříve PSP-app)
 
 Statický web, který pro každého poslance a každé volební období ukazuje:
 

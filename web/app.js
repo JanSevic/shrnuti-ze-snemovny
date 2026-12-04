@@ -1,4 +1,4 @@
-// PSP-app – statický prohlížeč hlasování a projevů poslanců.
+// Shrnutí ze Sněmovny – statický prohlížeč hlasování a projevů poslanců.
 // Bez závislostí; data se načítají z ./data, fulltext z ./pagefind.
 
 const PSP = "https://www.psp.cz";
