@@ -231,7 +231,19 @@ web běží, noční běh funguje. Aktuální stav:
   návrhů (shrnutí jsou hlavní přínos webu; prompt pro tohle použití se odladí společně);
   období jen poslední 3 (8.–10.), možná jen 2 – upřesnit; ministrům se zobrazí i vládní návrhy,
   které předložili; noční limit volání Claude dělit 50/50 mezi projevy a návrhy.
+  Upřesnění autora: jen **10. a 9. období**, od nejnovějších (jako projevy). **Vždy prohledat
+  metadata souborů** (novináři podle metadat odhalili návrhy připravené lidmi z firem, kterých se
+  návrh týká).
   Nic se neimplementuje bez schváleného návrhu.
+  *Metadata – vzorek 10. období (4. 12. 2026, `scripts/probe_metadata.py`, 29 PN + 11 zákonů):*
+  DOCX mají `docProps/core.xml` (autor, naposledy upravil, revize, vytvořeno/upraveno, poslední
+  tisk) a `app.xml` (organizace, šablona, doba úprav); ~25 % souborů metadata nemá vůbec.
+  Signály: organizace ministerstva u poslaneckých návrhů a PN (MF, MV, MPSV, ÚVČR), autor
+  s firmou („… | ARROWS …“ – advokátní kancelář) u poslaneckého návrhu, datum vytvoření
+  starší než období (převzatý dokument), SharePoint `ContentTypeId`, Grammarly ID. Sledované
+  změny, komentáře ani cesty k souborům ve vzorku nebyly. psp.cz runnerům často neodpovídá
+  (ConnectTimeout u každého druhého požadavku) – stahování souborů musí mít vlastní rozpočet
+  a cache (soubory PN se nemění, stačí jednou).
   *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
   - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
     id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,
