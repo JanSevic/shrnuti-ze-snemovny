@@ -254,6 +254,10 @@ web běží, noční běh funguje. Aktuální stav:
   upozornění, když organizace nebo autor ukazuje mimo Sněmovnu (ministerstvo, firma).
   Automaticky se hodnotí jen organizace (u samotného jména nelze poznat příslušnost),
   s poznámkou, že metadata jsou vodítko, ne důkaz. Metadata se nedávají do promptu shrnutí.
+  **Prompty** (koncept v `docs/prompty-navrhy.md`, připomínky autora 9. 12. 2026): návrh zákona –
+  nejdřív uváděný důvod, pak hlavní opatření, nevynechat žádný aspekt; rozsah podle velikosti
+  (malý ~3, střední ~6, velký až 10 odrážek, nikdy víc). Pozměňovací návrh – 1–4 odrážky
+  a vždy posoudit souvislost s tiskem (**přílepky**). Obojí s vysokým úsilím (`--effort high`).
   *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
   - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
     id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,
