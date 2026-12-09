@@ -1,6 +1,7 @@
 # Návrh promptů: shrnutí návrhů zákonů a pozměňovacích návrhů (koncept k odladění)
 
-Stav: **2. verze po připomínkách autora** (9. 12. 2026), zatím neimplementováno.
+Stav: **3. verze po připomínkách autora** (9. 12. 2026), zatím neimplementováno.
+Testovací běh se Sonnetem a Opusem: `scripts/probe_shrnuti.py` (workflow Diagnostika, `claude=ano`).
 Ukázková shrnutí na konci jsou **moje simulace** podle tohoto promptu (ne výstup modelu
 Sonnet, který poběží v nočním běhu). Skutečný test na Sonnetu stojí pár volání – až po souhlasu.
 
@@ -16,11 +17,16 @@ Připomínky autora zapracované ve 2. verzi:
 - číslo tisku, období, název a úplný název, druh (vládní / poslanecký / Senát / kraj),
   předkladatelé ze `tisky` + `predkladatel`, **rozsah návrhu** (počet slov paragrafového
   znění, počet částí – podle něj se řídí počet odrážek);
-- z DOCX „Návrh zákona včetně důvodové zprávy“: **obecná část důvodové zprávy** (do ~15 000
-  slov; u delší začátek a oddíly „shrnutí hlavních bodů / nejdůležitějších změn“) a **přehled
-  částí paragrafového znění** (nadpisy „ČÁST … Změna zákona o …“), u krátkých návrhů
-  (do ~2 000 slov) celé paragrafové znění. Zvláštní část a „platné znění s vyznačením změn“
-  se neposílají.
+- z DOCX „Návrh zákona včetně důvodové zprávy“: **celá obecná část důvodové zprávy**
+  (rozhodnutí autora 9. 12.; jen pojistka 40 000 slov pro případ chybného rozdělení
+  dokumentu) a **přehled částí paragrafového znění** (nadpisy „ČÁST … Změna zákona o …“),
+  u krátkých návrhů (do ~2 000 slov) celé paragrafové znění. Zvláštní část a „platné znění
+  s vyznačením změn“ se neposílají.
+- **Dopady / RIA:** hodnocení dopadů regulace (RIA) i povinné oddíly o dopadech (rozpočty,
+  podnikatelské prostředí, sociální, životní prostředí…) jsou součástí obecné části –
+  samostatnou přílohou tisku nejsou (ověřeno na 9 vládních tiscích: přílohy jsou jen
+  platné znění, teze prováděcích předpisů a rozdílová tabulka). Shrnutí jim věnuje
+  1–2 odrážky (rozhodnutí autora 9. 12.).
 - Metadata souboru se modelu **neposílají** (zobrazují se zvlášť, varianta b).
 
 **Pozměňovací návrh** (dávky po ~6–8 návrzích, nejvýš ~12 000 slov):
@@ -46,7 +52,8 @@ předkladatelé, rozsah (počet slov paragrafového znění a počet částí). 
 ROZSAH
 - Počet odrážek odvoď od rozsahu a obsahové šíře návrhu:
   malý návrh (jedna dílčí změna) kolem 3 odrážek, středně velký kolem 6,
-  velký návrh (nový zákon, rozsáhlá novela, změna mnoha zákonů) až 10. Nikdy víc než 10.
+  velký návrh (nový zákon, rozsáhlá novela, změna mnoha zákonů) až 10. Nikdy víc než 10
+  (včetně odrážek o dopadech).
 - Shrnutí musí vystihnout skutečný charakter návrhu a pokrýt všechny jeho podstatné
   oblasti. Nevynech žádnou část návrhu, která věcně mění práva, povinnosti, peníze nebo
   instituce, ani pokud se netýká hlavního tématu (u rozsáhlých návrhů ji můžeš spojit
@@ -58,7 +65,10 @@ POŘADÍ A FORMA
    a čeho chce dosáhnout („Podle předkladatelů má řešit…“, „Vláda návrh zdůvodňuje…“).
 2. Další odrážky: hlavní navrhovaná opatření, od nejvýznamnějších – konkrétně (kdo, co,
    od kdy, částky, lhůty, procenta) a komu se týkají.
-3. Na konec dopady (na rozpočty, občany, firmy, úřady), jen pokud je text konkrétně uvádí.
+3. Na konec 1–2 odrážky o očekávaných dopadech: co předkladatelé uvádějí v hodnocení
+   dopadů regulace (RIA) nebo v důvodové zprávě o dopadech na veřejné rozpočty, občany,
+   firmy a úřady – náklady, přínosy, počty dotčených, rizika, konkrétní čísla.
+   Pokud text žádné konkrétní dopady neuvádí, odrážku o dopadech vynech.
 - Odrážky o opatřeních začínají slovesem, bez podmětu (podmětem je návrh), např.
   „Zavádí…“, „Ruší…“, „Umožňuje…“, „Ukládá…“.
 - Formální pasáže bez obsahu (soulad s ústavou a právem EU, korupční rizika, rovnost mužů
