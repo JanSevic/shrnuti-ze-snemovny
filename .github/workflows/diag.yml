@@ -26,6 +26,9 @@ on:
       skript:
         description: "Ladicí skript ze scripts/ s argumenty, např. probe_context.py 10 40 (prázdné = přeskočit)"
         default: ""
+      claude:
+        description: "Pro ladicí skript nainstalovat Claude CLI a předat token předplatného (ano/ne) – spotřebuje limit"
+        default: "ne"
 
 permissions:
   contents: read
@@ -34,7 +37,7 @@ permissions:
 jobs:
   dump:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -82,8 +85,12 @@ jobs:
         run: |
           PYTHONPATH=. python scripts/audit.py ${{ inputs.kontrola }}
           PYTHONPATH=. python scripts/audit_probe.py ${{ inputs.kontrola }}
+      - name: Instalace Claude CLI
+        if: inputs.skript != '' && inputs.claude == 'ano'
+        run: npm install -g @anthropic-ai/claude-code
       - name: Ladicí skript
         if: inputs.skript != ''
         env:
           PSP_CACHE_DIR: ${{ github.workspace }}/cache
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude == 'ano' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
         run: PYTHONPATH=. python scripts/${{ inputs.skript }}
