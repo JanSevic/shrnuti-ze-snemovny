@@ -332,8 +332,18 @@ web běží, noční běh funguje. Aktuální stav:
   měnících jiné zákony) 319 tis. slov = paragrafové znění 91 tis. + obecná část DZ 26 tis. +
   zvláštní část 202 tis.; 144/10 (cizinecký zákon) 221 tis. (105 + 15 + 101); 63/10 (zákon
   o účetnictví) 138 tis.; 67/10 (stavební zákon, poslanci) 119 tis. Strop 55 000 slov by u nich
-  zahodil zvláštní část a velkou část paragrafového znění – autor to považuje za velkou chybu,
-  řešení čeká na rozhodnutí. Státní rozpočet: vlastní důvodová zpráva (t0324i0) má jen ~1 000
+  zahodil zvláštní část a velkou část paragrafového znění – autor to považuje za velkou chybu.
+  **Rozhodnutí autora 10. 12. (3):** posílat celé paragrafové znění, strop **250 000 slov**
+  (`NAVRHY_MAX_SLOV`), gigantickým návrhům povolit **až 15 odrážek**; návrhy delší než strop
+  (dnes jen 64/10) shrnout **po dílech** (varianta B): dílčí shrnutí skupin částí, pak celkové
+  shrnutí z nich. K státnímu rozpočtu přidat **svazky A i B** dokumentace. Implementace (verze
+  promptu n3; technické volby Clauda, ke schválení): „gigantický“ = celý tisk nad 55 000 slov
+  (`OBRI_SLOV`) → 15 odrážek; díl nejvýš 120 000 slov (`NAVRHY_DIL_SLOV`), dělí se po `ČÁST …`
+  paragrafového znění a „K části …“ zvláštní části, každý díl dostane i obecnou část DZ;
+  dílčí shrnutí ≤ 25 odrážek po ≤ 40 slovech (`PROMPT_DIL`); u dávek PN k obřím tiskům se kontext
+  tisku zkracuje (nejdřív zvláštní část, pak podklady, pak znění), aby se vešel pod strop.
+  Z textu DOCX se odstraňují kódy polí Wordu (obsah, odkazy na stránky – `TOC`, `PAGEREF`,
+  `SEQ`). Na webu u rozpočtu odkazy na svazky A a B. Státní rozpočet: vlastní důvodová zpráva (t0324i0) má jen ~1 000
   slov; skutečné zdůvodnění čísel je ve svazku B „Zpráva k návrhu zákona o státním rozpočtu“
   (t0324l0, 28 tis. slov: priority, příjmy, výdaje, komentáře ke kapitolám, vztahy k EU, tabulky)
   a A „Makroekonomický rámec, fiskální politika a výdajový rámec“ (t0324k0, 8 tis.).

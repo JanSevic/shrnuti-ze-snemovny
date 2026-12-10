@@ -224,3 +224,53 @@ def test_pn_znovu_po_usneseni_vyboru():
     q2 = NS.NavrhyFronta({"tisky": [tisk | {"usneseni": usn}], "pn": [pn]}, {})
     assert q1.keys["10-sd7"] != q2.keys["10-sd7"]  # nové usnesení → PN se shrne znovu
     assert "<usneseni_vyboru" in q2.jobs[0]["ctx"]
+
+
+def _velky_tisk():
+    par = ["ČÁST PRVNÍ", "Změna zákona o A", "V § 1 se slovo jedna nahrazuje slovem dvě."] + ["slovo " * 10] * 3
+    par += ["ČÁST DRUHÁ", "Změna zákona o B", "V § 2 se slovo tři nahrazuje slovem čtyři."] + ["slovo " * 10] * 3
+    dz = ["Důvodová zpráva", "Obecná část", "Návrh mění zákony A a B kvůli novému zákonu."]
+    zv = ["Zvláštní část", "K části první", "Mění se A."] + ["vysvětlení " * 10] * 3 + ["K části druhé", "Mění se B."]
+    return {"id": "10-t64", "obd": 10, "ct": 64, "vladni": True, "zakon": True, "nazev": "Velký", "uplny_nazev": "",
+            "predlozeno": "2026-01-01", "navrhovatel": "", "predkladatele": ["Ministr"], "shrnout": True, "osoby": [],
+            "soubor": "t006400.docx", "text": "\n".join(par + dz + zv)}
+
+
+def test_obri_navrh_po_dilech(monkeypatch, tmp_path):
+    monkeypatch.setattr(NS, "STORE", tmp_path / "s.jsonl.gz")
+    monkeypatch.setattr(config, "NAVRHY_MAX_SLOV", 60)
+    monkeypatch.setattr(config, "NAVRHY_DIL_SLOV", 50)
+    calls = []
+
+    def fake_call(prompt, system, model, effort=None):
+        calls.append((system, prompt))
+        if system == NS.PROMPT_DIL:
+            return '{"odrazky": ["Dílčí bod %d."]}' % len(calls)
+        return '{"t64": ["Jedna.", "Dvě.", "Tři."]}'
+
+    monkeypatch.setattr(claude, "call", fake_call)
+    q = NS.NavrhyFronta({"tisky": [_velky_tisk()], "pn": []}, {})
+    dily = [j for j in q.jobs if j["kind"] == "dil"]
+    assert len(dily) >= 3 and not [j for j in q.jobs if j["kind"] == "zakon"]
+    assert any("ČÁST DRUHÁ" in j["prompt"] for j in dily) and all("<duvodova_zprava_obecna_cast>" in j["prompt"] for j in dily)
+    while q.hlava() is not None:
+        q.krok()
+    final = calls[-1]
+    assert final[0] == NS.PROMPT_ZAKON and final[1].count("<dilci_shrnuti") == len(dily)
+    assert "Dílčí bod 1." in final[1] and "V § 1 se slovo jedna" not in final[1]
+    assert q.entries() == {} and q._zakon_entry(_velky_tisk()) == {"s": "ok", "b": ["Jedna.", "Dvě.", "Tři."]}
+    # znovu načtená fronta už nic neplánuje (vše je v úložišti)
+    assert NS.NavrhyFronta({"tisky": [_velky_tisk()], "pn": []}, q.store).jobs == []
+
+
+def test_obri_navrh_15_odrazek_a_kontext_pn(monkeypatch):
+    monkeypatch.setattr(NS, "OBRI_SLOV", 50)
+    p = NS.tisk_parts(_velky_tisk())
+    assert p["n"] == 15 and p["w"]["par"] > 0 and p["w"]["zv"] > 0
+    body = NS.render(p, limit=p["w"]["par"] + p["w"]["ob"] + 5)  # kontext PN: krátí se zvláštní část, ne znění
+    assert "V § 2 se slovo tři nahrazuje slovem čtyři." in body and "K části druhé" not in body
+
+
+def test_cisti_kody_poli():
+    assert NS._cisti(['TOC \\o "1-2" \\h \\z \\u 1 Úvod PAGEREF _Toc238744903 \\h 1', "Tabulka SEQ Tabulka \\* ARABIC 1 Bilance"]) == [
+        "1 Úvod", "Tabulka 1 Bilance"]

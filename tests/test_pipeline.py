@@ -239,6 +239,7 @@ def test_navrhy_data(built):
     rozpocet = zakony[0]
     assert rozpocet["vladni"] and rozpocet["dz_url"].endswith("idd=7013")  # důvodová zpráva ze samostatné přílohy
     assert rozpocet["mimo"] == []  # ministerstvo se u vládních návrhů nehlásí
+    assert [x["url"][-4:] for x in rozpocet["podklady"]] == ["7014", "7015"]
     assert zakony[2]["pn"] == 1 and zakony[2]["predkladatele"][0] == {"id": 101, "name": "Jan Novák"}
     assert load(dist / "data" / "periods.json")["periods"][1]["n_zakony"] == 4
     assert load(dist / "data" / "9" / "o" / "101.json")["navrhy"] == {"zakony": 1, "pn": 1}
@@ -261,6 +262,7 @@ def test_navrhy_summaries(built):
     prompts = (dist.parent / "prompts.txt").read_text("utf-8")
     rozpocet_prompt = next(p for p in prompts.split("=====") if '<navrh id="t13"' in p)
     assert "schodek činí 250 mld. Kč" in rozpocet_prompt.split("<duvodova_zprava_obecna_cast>")[1]
+    assert "HDP poroste o 2,5 %" in rozpocet_prompt and "obranu dosáhnou 2 % HDP" in rozpocet_prompt
     pn_prompt = next(p for p in prompts.split("=====") if '<pn id="501"' in p)
     assert "<usneseni_vyboru" in pn_prompt and "140 km/h" in pn_prompt  # usnesení výboru jako kontext PN
     beh = status["posledni_beh"]

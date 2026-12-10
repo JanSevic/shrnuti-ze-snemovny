@@ -661,7 +661,9 @@ function billHTML(num, z, s, selfId) {
     ${fileMetaHTML(z)}
     <div class="links"><a href="${esc(z.url)}" target="_blank" rel="noopener"><strong>Průběh projednávání na psp.cz ↗</strong></a>${
       z.soubor_url ? `<a href="${esc(z.soubor_url)}" target="_blank" rel="noopener">Text návrhu ↗</a>` : ""
-    }${z.dz_url ? `<a href="${esc(z.dz_url)}" target="_blank" rel="noopener">Důvodová zpráva ↗</a>` : ""}</div></section>`;
+    }${z.dz_url ? `<a href="${esc(z.dz_url)}" target="_blank" rel="noopener">Důvodová zpráva ↗</a>` : ""}${(z.podklady || [])
+      .map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.nazev)} ↗</a>`)
+      .join("")}</div></section>`;
 }
 
 const SUMMARY_NOTE = "Shrnutí vytváří umělá inteligence z plného textu návrhu, citace v uvozovkách jsou doslovné.";

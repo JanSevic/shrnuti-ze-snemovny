@@ -30,7 +30,7 @@ navrhy.build(people, dist, work, {int(obd)})
 q = NS.NavrhyFronta(NS.load_work(work), {})
 chci_z = {f"{obd}-t{x}" for x in zak.split(",") if x}
 chci_pn = {(int(obd), int(x)) for x in pn.split(",") if x}
-vybrane = [j for j in q.jobs if (j["kind"] == "zakon" and j["id"] in chci_z)]
+vybrane = [j for j in q.jobs if j["kind"] in ("zakon", "dil") and j["id"] in chci_z]  # dil = obří návrh po dílech
 for key in chci_pn:  # jen první (nejnovější) dávka PN k tisku
     d = [j for j in q.jobs if j["kind"] == "pn" and j["tisk"] == key]
     vybrane += d[-1:]

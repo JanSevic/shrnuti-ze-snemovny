@@ -39,6 +39,7 @@ def docx_text(raw: bytes) -> str:
     z = zipfile.ZipFile(io.BytesIO(raw))
     xml = z.read("word/document.xml").decode("utf-8", "replace")
     xml = _DEL_RE.sub("", xml)
+    xml = re.sub(r"<w:instrText\b[^>]*>.*?</w:instrText>", "", xml, flags=re.S)  # kódy polí (TOC, PAGEREF, SEQ)
     xml = re.sub(r"<w:(tab|br|cr)\b[^>]*/>", " ", xml)
     xml = re.sub(r"</w:p>", "\n", xml)
     xml = re.sub(r"</w:tc>", " ", xml)

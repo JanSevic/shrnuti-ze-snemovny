@@ -55,6 +55,7 @@ COLS = {
 # (poslanci, Senát, kraje), 3 = státní rozpočet (vládní návrh zákona o státním rozpočtu); rozpočty
 # státních fondů, zprávy apod. jsou 5 „Zpráva a jiné“, mezinárodní smlouvy 4
 DRUHY_VLADNI = {1, 3}
+DRUH_ROZPOCET = 3
 DRUHY_ZAKONU = {1, 2, 3}
 SD_PN = 13  # sd_dokument.typ: písemný pozměňovací návrh
 
@@ -86,6 +87,7 @@ class Tisk:
     souhrnne: list[int] = field(default_factory=list)  # cislo_za souhrnných tisků PN
     usneseni: list[tuple[int, str]] = field(default_factory=list)  # (cislo_za, název) usnesení výborů
     zakon: bool = True  # návrh zákona (ne jen tisk, ke kterému je PN)
+    rozpocet: bool = False  # zákon o státním rozpočtu (druh 3)
 
 
 @dataclass
@@ -112,7 +114,7 @@ def load_tables(tisky_zip: Path, sd_zip: Path | None, periods: set[int]) -> tupl
         t = Tisk(
             obd=obd, ct=ct, id_tisk=tid, vladni=druh in DRUHY_VLADNI, nazev=r["nazev_tisku"] or "",
             uplny_nazev=r["uplny_nazev_tisku"] or "", predlozeno=d.isoformat() if d else "",
-            navrhovatel=r["navrhovatel"] or "", zakon=druh in DRUHY_ZAKONU,
+            navrhovatel=r["navrhovatel"] or "", zakon=druh in DRUHY_ZAKONU, rozpocet=druh == DRUH_ROZPOCET,
         )
         if to_int(r["id_osoba"]):
             t.predkladatele = [to_int(r["id_osoba"])]
@@ -333,21 +335,43 @@ def file_info(st: Stahovani, obd: int, f: tuple[str, str] | None) -> dict | None
     return info | {"nazev": name, "url": url}
 
 
-def with_attached_dz(st: Stahovani, obd: int, ct: int, html: str, info: dict) -> dict:
-    """Hlavní soubor bez důvodové zprávy (státní rozpočet): najde ji v samostatné příloze tisku
-    (soubor začínající nadpisem „Důvodová zpráva“) a připojí ji za text (autor 10. 12. 2026)."""
+# svazky dokumentace ke státnímu rozpočtu, které se posílají spolu s důvodovou zprávou (autor 10. 12. 2026):
+# A „Makroekonomický rámec, fiskální politika a výdajový rámec“, B „Zpráva k návrhu zákona o státním rozpočtu“
+PODKLADY_ROZPOCTU = (
+    ("A", "Makroekonomický rámec, fiskální politika a výdajový rámec", re.compile(r"(?i)^makroekonomick[ýy]\s+r[áa]mec")),
+    ("B", "Zpráva k návrhu zákona o státním rozpočtu", re.compile(r"(?i)^zpr[áa]va\s+k\s+n[áa]vrhu\s+z[áa]kona\s+o\s+st[áa]tn")),
+)
+
+
+def with_attachments(st: Stahovani, obd: int, ct: int, html: str, info: dict, rozpocet: bool) -> dict:
+    """Důvodová zpráva v samostatné příloze (hlavní soubor ji nemá – státní rozpočet): připojí se za
+    text; u státního rozpočtu navíc svazky A a B dokumentace jako „podklady“ (autor 10. 12. 2026)."""
     stems: dict[str, list] = defaultdict(list)
     for f in parse_tisk_page(html, tisk_url(obd, ct)):
         m = re.fullmatch(attachment_pattern(ct), f[1], re.I)
         if m:
             stems[m.group(1).lower()].append(f)
-    # nejdřív přílohy ve Wordu (důvodová zpráva bývá DOCX, tabulky PDF/XLSX)
+    # nejdřív přílohy ve Wordu (důvodová zpráva a zprávy bývají DOCX, tabulky PDF/XLSX)
     order = sorted(stems, key=lambda k: (not any(n.lower().endswith((".docx", ".doc")) for _, n in stems[k]), k))
+    need_dz = dz_index(info["text"].split("\n")) is None
+    podklady: dict[str, dict] = {}
     for stem in order:
+        if not need_dz and (not rozpocet or len(podklady) == len(PODKLADY_ROZPOCTU)):
+            break
         fi = file_info(st, obd, pick_file(stems[stem]))
-        ls = ((fi or {}).get("text") or "").split("\n")
-        if fi and fi.get("text") and dz_index(ls[:10]) is not None:
-            return info | {"text": info["text"] + "\n" + fi["text"], "dz_soubor": fi["nazev"], "dz_url": fi["url"]}
+        if not fi or not fi.get("text"):
+            continue
+        head = [x.strip() for x in fi["text"].split("\n")[:10]]
+        if need_dz and dz_index(head) is not None:
+            info = info | {"text": info["text"] + "\n" + fi["text"], "dz_soubor": fi["nazev"], "dz_url": fi["url"]}
+            need_dz = False
+            continue
+        for svazek, nazev, pat in PODKLADY_ROZPOCTU if rozpocet else ():
+            if svazek not in podklady and any(pat.match(x) for x in head):
+                podklady[svazek] = {"svazek": svazek, "nazev": nazev, "soubor": fi["nazev"], "url": fi["url"],
+                                    "text": fi["text"]}
+    if podklady:
+        info = info | {"podklady": [podklady[k] for k in sorted(podklady)]}
     return info
 
 
@@ -411,8 +435,8 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
             html = st.page(tisk_url(obd, ct), dest, refetch=True)  # soubor mohl přibýt
             f = pick_file(parse_tisk_page(html, tisk_url(obd, ct)), main_file_pattern(ct)) if html else None
         info = file_info(st, obd, f)
-        if t.zakon and html and info and info.get("text") and dz_index(info["text"].split("\n")) is None:
-            info = with_attached_dz(st, obd, ct, html, info)
+        if t.zakon and html and info and info.get("text") and (t.rozpocet or dz_index(info["text"].split("\n")) is None):
+            info = with_attachments(st, obd, ct, html, info, t.rozpocet)
         prednesene: dict[int, str] = {}
         for za in t.souhrnne:
             i2 = file_info(st, obd, za_file(za))
@@ -508,6 +532,7 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
             "soubor": (f or {}).get("nazev"), "text": (f or {}).get("text"),
             "shrnout": t.zakon,  # shrnují se všechny návrhy zákonů (autor 10. 12. 2026), PN-tisky jen jako kontext
             "osoby": shown, "usneseni": tisk_usneseni.get(key) or [],
+            "podklady": [{k: v for k, v in x.items() if k != "url"} for x in (f or {}).get("podklady") or []],
         }
         work_rows["tisky"].append(rec)
         if not t.zakon:
@@ -523,6 +548,7 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
             "meta": meta, "mimo": dokumenty.mimo_snemovnu(meta, t.vladni),
             "text": bool((f or {}).get("text")), "pn": n_pn.get(key, 0),
             **({"dz_url": f["dz_url"]} if (f or {}).get("dz_url") else {}),  # důvodová zpráva v samostatné příloze
+            **({"podklady": [{"nazev": x["nazev"], "url": x["url"]} for x in f["podklady"]]} if (f or {}).get("podklady") else {}),
         }
         zakony[t.obd].append(web)
         for o in shown:

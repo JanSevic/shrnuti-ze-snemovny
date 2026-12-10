@@ -48,8 +48,17 @@ q = NS.NavrhyFronta(w, {})
 kinds = Counter(j["kind"] for j in q.jobs)
 print(f"úloh: {dict(kinds)}; PN v dávkách: {sum(len(j['items']) for j in q.jobs if j['kind'] == 'pn')}")
 print("počty odrážek:", Counter(j["n"] for j in q.jobs if j["kind"] == "zakon"))
-bez_dz = [t["id"] for k, t in q.tisky.items() if t["text"] and q.parts[k] and "<duvodova_zprava_obecna_cast>\n\n" in q.parts[k][1]]
-print(f"tisky bez rozpoznané důvodové zprávy: {len(bez_dz)} {bez_dz[:15]}")
+bez_dz = [t["id"] for k, t in q.tisky.items() if t["text"] and t.get("zakon") and q.parts[k] and not q.parts[k]["ob"]]
+print(f"návrhy zákonů bez rozpoznané důvodové zprávy: {len(bez_dz)} {bez_dz[:15]}")
+nej = sorted(((p["slov"], k, p["n"], p["w"]) for k, p in q.parts.items() if p), reverse=True)[:8]
+print("nejdelší tisky (slov, tisk, odrážek, slov po částech):", nej)
+for tid, v in q.velke.items():
+    print(f"po dílech: {tid}: {len(v['hs'])} dílů:", v["popisy"])
+for k, p in q.parts.items():
+    if p and p["pod"]:
+        print("podklady rozpočtu:", k, p["w"]["pod"], "slov")
+pole = [k for k, t in q.tisky.items() if t["text"] and ("PAGEREF" in t["text"] or "TOC \\" in t["text"])]
+print("tisky s kódy polí Wordu v surovém textu (čistí se při skládání promptu):", len(pole))
 for j in q.jobs[-3:]:
     print("nejnovější úloha:", j["kind"], j["datum"], j.get("id") or [i["id"] for i in j["items"]])
 
