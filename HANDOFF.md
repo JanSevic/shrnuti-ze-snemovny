@@ -295,6 +295,24 @@ web běží, noční běh funguje. Aktuální stav:
   10. 12. (sledovat podíl automatu přes rozdíly `seven_day.utilization`, ke konci okna strop
   na celkové čerpání). **Dělení projevy/návrhy** (autor 10. 12.): v první řadě **novější první**
   napříč oběma frontami; při stejné novosti (stejné datum) 50/50 podle spotřebovaného limitu.
+  **Implementace (10. 12. 2026, větev `navrhy`, do main jen se souhlasem autora):**
+  `pipeline/navrhy.py` (data), `dokumenty.py` (text a metadata souborů), `navrhy_shrnuti.py`
+  (prompty v4 z `scripts/probe_shrnuti.py`, PN dostávají celý text tisku), `claude.py` (volání
+  CLI se `stream-json`, limit, společná fronta), záložka „Návrhy“ na stránce osoby (`web/app.js`).
+  Technické volby (návrhy, autor je zatím nepotvrdil): datum PN ze stránky `ppn.sqw?id=&o=`
+  (jedna stránka na osobu místo stránky na každý PN; záloha `sd.sqw`, pak datum nejbližšího
+  staršího PN); shrnují se jen návrhy osob, které mají stránku na webu (návrhy Senátu a krajů
+  bez předkladatele-osoby jen jako kontext pro PN); upozornění na organizaci se u vládních
+  návrhů nezobrazuje (ministerstvo je tam očekávané) a hodnotí se jen úřady a firmy (ne kluby
+  a strany); „přednesen ve 2. čtení“ se ukazuje jen kladně (číslo SD v souhrnném tisku);
+  stahování návrhů má vlastní rozpočet 60 min za noc a soubory se po převodu na text mažou
+  z cache (zůstane text a metadata); remíza 50 : 50 se měří cenou v přepočtu na API;
+  odrážky se kontrolují v kódu a při porušení se návrh jednou shrne znovu.
+  Stav: `state/navrhy-summaries.jsonl.gz` a `state/limit.json` v GitHub Release `state`.
+  Otevřené: (1) PN často mění komplexní pozměňovací návrh / usnesení výboru – ta jsou
+  v `tisky_za` (id_druh 8) se soubory `tiskt.sqw?CT1=<cislo_za>`; zeptat se autora, zda je
+  přidat do kontextu PN. (2) Repozitářová proměnná `SUMMARY_MAX_CALLS` (autor ji zvýšil) by
+  teď omezovala nové čerpání podle limitu – zvýšit nebo smazat (výchozí pojistka 1000).
   *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
   - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
     id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,

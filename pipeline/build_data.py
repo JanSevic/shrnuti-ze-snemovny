@@ -6,9 +6,11 @@ Výstup (dist/data):
   <obdobi>/votes.json             všechna hlasování období
   <obdobi>/o/<id_osoba>.json      detail osoby: kluby, statistiky, hlasování, seznam bodů s projevy
   <obdobi>/s/<id_osoba>.json.gz   plné texty projevů seskupené podle bodů
+  <obdobi>/n/<id_osoba>.json      návrhy zákonů a pozměňovací návrhy osoby (navrhy.py)
 Pomocné výstupy (state/work):
   groups-<obdobi>.jsonl.gz        vstupy pro shrnutí (osoba × bod)
   search-<obdobi>.jsonl.gz        záznamy pro fulltextový index
+  navrhy.json.gz                  texty návrhů pro shrnutí (navrhy.py)
 """
 
 from __future__ import annotations
