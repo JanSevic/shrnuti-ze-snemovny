@@ -113,7 +113,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      SUMMARY_MAX_CALLS: ${{ inputs.max_calls || vars.SUMMARY_MAX_CALLS || '1000' }}
+      SUMMARY_MAX_CALLS: ${{ inputs.max_calls || '1000' }}  # v noci řídí čerpání limit předplatného, tohle je jen pojistka
       SUMMARY_MAX_MINUTES: ${{ vars.SUMMARY_MAX_MINUTES || '180' }}
       SUMMARY_MODEL: ${{ vars.SUMMARY_MODEL || 'sonnet' }}
     steps:
