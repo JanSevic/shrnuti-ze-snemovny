@@ -188,3 +188,16 @@ def test_limit_spotreba_z_prirustku():
     lim.observe(ev(0.42, 1000))
     lim.observe(ev(0.03, 1000 + 5 * 3600))  # nové pětihodinové okno
     assert lim.spotreba == 0.05
+
+
+def test_pn_ceka_na_text_tisku():
+    tisk = {"id": "10-t5", "obd": 10, "ct": 5, "vladni": False, "zakon": True, "nazev": "N", "uplny_nazev": "",
+            "predlozeno": "2026-01-01", "navrhovatel": "", "predkladatele": ["A B"], "shrnout": True, "osoby": [],
+            "soubor": "t000500.docx", "text": None}
+    pn = {"id": "10-sd7", "obd": 10, "cislo": 7, "ct": 5, "osoba": 1, "autor": "A B", "datum": "2026-02-01",
+          "text": "Pozměňovací návrh.", "shrnout": True}
+    q = NS.NavrhyFronta({"tisky": [tisk], "pn": [pn]}, {})
+    assert q.jobs == [] and q.stats["pn_ceka_na_tisk"] == 1
+    # tisk bez souboru (nikdy nebude text): PN se shrne i bez něj
+    q = NS.NavrhyFronta({"tisky": [tisk | {"soubor": None}], "pn": [pn]}, {})
+    assert [j["kind"] for j in q.jobs] == ["pn"]
