@@ -421,8 +421,9 @@ class NavrhyFronta:
             block = (f'<pn id="{p["cislo"]}" cislo_dokumentu="SD {p["cislo"]}/{p["obd"]}" autor="{p["autor"]}">\n'
                      f"<text>\n{text}\n"
                      + ("přiložené platné znění: " + "; ".join(zakony) + "\n" if zakony else "") + "</text>\n</pn>\n")
-            # hash bez kontextu tisku: když později přibude usnesení výboru, PN se znovu neshrnuje
-            h = _hash("pn", f"{key[1]}/{key[0]}", block)
+            # hash včetně kontextu: když přibude usnesení výboru (komplexní pozměňovací návrh), PN se
+            # shrne znovu, aby shrnutí odpovídalo skutečnému stavu projednávání (autor 10. 12. 2026)
+            h = _hash("pn", ctx_cache[key], block)
             self.keys[p["id"]] = h
             if h not in self.store:
                 by_tisk[key].append({"id": p["id"], "cislo": str(p["cislo"]), "datum": p.get("datum") or "0000-00-00",

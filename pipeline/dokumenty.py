@@ -230,9 +230,10 @@ FIRMA_RE = re.compile(
     r"svaz|asociace|komora|\bz\.\s?s\.|\bo\.\s?p\.\s?s\.|nadace"
 )
 SNEMOVNA_RE = re.compile(r"(?i)poslaneck|sněmovn|snemovn|\bpsp\b|parlament")
-# u vládních návrhů je ministerstvo očekávané (autor 10. 12. 2026: upozorňovat jen na jiné organizace)
+# u vládních návrhů jsou ministerstvo a Úřad vlády očekávané (autor 10. 12. 2026: upozorňovat jen na jiné organizace)
 MINISTERSTVO_RE = re.compile(
-    r"(?i)ministerstv|(?<![\w])(MF|MFČR|MF ČR|MV|MVČR|MV ČR|MPSV|MZe|MMR|MPO|MŽP|MZP|MŠMT|MSMT|MZd|MZČR|MO|MZV|MK|MSp|MD)(?![\w])"
+    r"(?i)ministerstv|úřad vlády|urad vlady|(?<![\w])(MF|MFČR|MF ČR|MV|MVČR|MV ČR|MPSV|MZe|MMR|MPO|MŽP|MZP|MŠMT|MSMT|"
+    r"MZd|MZČR|MO|MZV|MK|MSp|MD|ÚVČR|ÚV ČR|UVCR|ÚV)(?![\w])"
 )
 
 

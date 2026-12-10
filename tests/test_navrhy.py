@@ -106,7 +106,8 @@ def test_mimo_snemovnu():
 
     # vládní návrh: ministerstvo se nehlásí, jiné organizace ano
     assert dokumenty.mimo_snemovnu(meta, vladni=True) == [["Naposledy upravil(a)", "Petr | ARROWS", "firma či organizace"]]
-    assert dokumenty.mimo_snemovnu([["Organizace", "Úřad vlády ČR"]], vladni=True) == [["Organizace", "Úřad vlády ČR", "úřad"]]
+    assert dokumenty.mimo_snemovnu([["Organizace", "Úřad vlády ČR"]], vladni=True) == []
+    assert dokumenty.mimo_snemovnu([["Organizace", "Úřad vlády ČR"]]) == [["Organizace", "Úřad vlády ČR", "úřad"]]
 
 
 def test_sd_numbers_and_ppn():
@@ -210,3 +211,16 @@ def test_dz_index_jine_nadpisy():
     assert navrhy.dz_index(["Čl. I", "Změna."]) is None
     par, ob, zv = NS.split_navrh(["Čl. I", "Změna.", "Obecná část", "Proč.", "Zvláštní část", "K čl. I"])
     assert par == ["Čl. I", "Změna."] and ob == ["Proč."] and zv == ["Zvláštní část", "K čl. I"]
+
+
+def test_pn_znovu_po_usneseni_vyboru():
+    tisk = {"id": "10-t5", "obd": 10, "ct": 5, "vladni": False, "zakon": True, "nazev": "N", "uplny_nazev": "",
+            "predlozeno": "2026-01-01", "navrhovatel": "", "predkladatele": ["A B"], "shrnout": False, "osoby": [],
+            "soubor": "t000500.docx", "text": "Čl. I\nZměna.\nDůvodová zpráva\nObecná část\nDůvod."}
+    pn = {"id": "10-sd7", "obd": 10, "cislo": 7, "ct": 5, "osoba": 1, "autor": "A B", "datum": "2026-02-01",
+          "text": "Pozměňovací návrh.", "shrnout": True}
+    q1 = NS.NavrhyFronta({"tisky": [tisk], "pn": [pn]}, {})
+    usn = [{"cislo": "5/2", "nazev": "Usnesení výboru", "text": "Komplexní pozměňovací návrh"}]
+    q2 = NS.NavrhyFronta({"tisky": [tisk | {"usneseni": usn}], "pn": [pn]}, {})
+    assert q1.keys["10-sd7"] != q2.keys["10-sd7"]  # nové usnesení → PN se shrne znovu
+    assert "<usneseni_vyboru" in q2.jobs[0]["ctx"]
