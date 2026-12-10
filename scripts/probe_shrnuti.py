@@ -26,10 +26,11 @@ from pipeline.summarize import bad_quotes  # noqa: E402
 from pipeline.unl import iter_records  # noqa: E402
 
 BASE = config.PSP_BASE
-OBECNA_MAX = 40000      # pojistka proti chybnému rozdělení dokumentu
-PARAG_CELE = 2000       # do tolika slov se posílá celé paragrafové znění
-RIA_MAX = 6000          # z RIA jen začátek (shrnutí a hlavní dopady)
-KONTEXT_TISKU = 1000    # u PN: úvod obecné části tisku
+CELKEM_MAX = 55000      # strop celého návrhu (~3,2 tokenu/slovo → ~175 tis. tokenů); jinak se posílá celý
+KONTEXT_TISKU = 1500    # u PN: úvod obecné části tisku
+ODRAZKA_MAX_SLOV = 35
+# cílový počet odrážek podle rozsahu důvodové zprávy (obecná + zvláštní část), kalibrace na 6 tiscích
+ODRAZKY_PODLE_DZ = ((2500, 3), (8000, 6), (20000, 8), (10 ** 9, 10))
 PN_DAVKA_SLOV = 12000
 PN_DAVKA_POCET = 8
 
@@ -39,20 +40,26 @@ vznikl, co mění, koho se týká a jaké dopady se od něj očekávají. Shrnut
 u předkladatelů návrhu.
 
 Dostaneš jeden návrh ve značce <navrh ...> s atributy: číslo tisku, název, druh,
-předkladatelé, rozsah (počet slov paragrafového znění a počet částí). Uvnitř je přehled
-částí návrhu (případně celé paragrafové znění), obecná část důvodové zprávy a případně
-zpráva z hodnocení dopadů regulace (RIA).
+předkladatelé a pocet_odrazek. Uvnitř je celý návrh: paragrafové znění, obecná
+a zvláštní část důvodové zprávy (obecná část obvykle obsahuje i hodnocení dopadů).
 
 ROZSAH
-- Počet odrážek odvoď od rozsahu a obsahové šíře návrhu:
-  malý návrh (jedna dílčí změna) kolem 3 odrážek, středně velký kolem 6,
-  velký návrh (nový zákon, rozsáhlá novela, změna mnoha zákonů) až 10. Nikdy víc než 10
-  (včetně odrážek o dopadech).
+- Napiš přesně tolik odrážek, kolik uvádí atribut pocet_odrazek (včetně odrážek
+  o dopadech).
+- Každá odrážka je jedna věta o nejvýš 35 slovech. Vedlejší podrobnosti (dílčí výjimky,
+  technické úpravy, data účinnosti jednotlivých bodů) vynech, pokud nemění podstatu.
 - Shrnutí musí vystihnout skutečný charakter návrhu a pokrýt všechny jeho podstatné
   oblasti. Nevynech žádnou část návrhu, která věcně mění práva, povinnosti, peníze nebo
-  instituce, ani pokud se netýká hlavního tématu (u rozsáhlých návrhů ji můžeš spojit
-  s podobnými změnami do jedné odrážky).
-- Stručnost: každá odrážka je jedna věta, raději kratší.
+  instituce, ani pokud se netýká hlavního tématu; podobné změny spoj do jedné odrážky.
+
+ZDROJE
+- Co návrh mění, ber z paragrafového znění; zvláštní část důvodové zprávy ti pomůže ho
+  pochopit. Důvody a dopady ber z důvodové zprávy.
+- Pokud se důvodová zpráva a paragrafové znění liší, řiď se paragrafovým zněním.
+- Podmínky a výjimky, na kterých závisí, komu se opatření týká, nevynechávej ani
+  nezobecňuj. Opatrné formulace předkladatelů („může“, „v některých případech“, „odhad“)
+  zachovej.
+- Nepoužívej relativní časové údaje („loni“, „letos“); uváděj letopočty.
 
 POŘADÍ A FORMA
 1. První odrážka: důvod návrhu tak, jak ho uvádějí předkladatelé – jaký problém má řešit
@@ -62,7 +69,7 @@ POŘADÍ A FORMA
 3. Na konec 1–2 odrážky o očekávaných dopadech: co předkladatelé uvádějí v hodnocení
    dopadů regulace (RIA) nebo v důvodové zprávě o dopadech na veřejné rozpočty, občany,
    firmy a úřady – náklady, přínosy, počty dotčených, rizika, konkrétní čísla.
-   Pokud text žádné konkrétní dopady neuvádí, odrážku o dopadech vynech.
+   Pokud text žádné konkrétní dopady neuvádí, použij tyto odrážky na další opatření.
 - Odrážky o opatřeních začínají slovesem, bez podmětu (podmětem je návrh), např.
   „Zavádí…“, „Ruší…“, „Umožňuje…“, „Ukládá…“.
 - Formální pasáže bez obsahu (soulad s ústavou a právem EU, korupční rizika, rovnost mužů
@@ -102,7 +109,8 @@ podle evidence Sněmovny. Každý obsahuje:
 
 SHRNUTÍ
 - 1–4 odrážky podle rozsahu; raději méně a přesněji.
-- Každá odrážka je jedna stručná věta ve spisovné češtině, začínající slovesem, bez podmětu,
+- Každá odrážka je jedna věta o nejvýš 35 slovech ve spisovné češtině, začínající slovesem,
+  bez podmětu,
   např. „Snižuje…“, „Vypouští…“, „Přesouvá…“, „Doplňuje…“.
 - Nejdřív co návrh věcně mění, srozumitelně a konkrétně (částky, lhůty, procenta, koho se
   to týká). Formulace typu „v § 5 se slova … nahrazují …“ převeď do běžné řeči. Uveď také,
@@ -115,17 +123,22 @@ SHRNUTÍ
   Nic nedomýšlej.
 
 SOUVISLOST S TISKEM (PŘÍLEPKY)
-- Přílepkem se rozumí pozměňovací návrh, který mění jiný zákon nebo jinou oblast, než
-  které se týká projednávaný návrh, a s jeho předmětem a účelem věcně nesouvisí.
-- Porovnej, co pozměňovací návrh mění (které zákony a jakou oblast), s předmětem
-  a účelem tisku. Posuď jen podle textu, ne podle domněnek o úmyslu.
+- Přílepkem je podle Ústavního soudu (nález Pl. ÚS 41/23) pozměňovací návrh, který nemá
+  úzký vztah k předmětu ani k účelu původního návrhu (projednávaného tisku).
+- Rozhodující není, který zákon pozměňovací návrh mění: přílepkem může být i změna téhož
+  zákona, který mění tisk, pokud upravuje jinou věc; naopak změna jiného zákona může
+  s tiskem úzce souviset.
+- Nejdřív si z kontextu tisku urči jeho předmět (co upravuje) a účel (čeho chce
+  dosáhnout) – konkrétně, ne obecně (ne „zlepšit fungování státu“ nebo „změnit daně“).
+  Pak porovnej, co upravuje pozměňovací návrh a k čemu slouží. Posuď jen podle textu,
+  ne podle domněnek o úmyslu; tvrzení autora o souvislosti ber jen jako jeho tvrzení.
 - Do pole "souvislost" uveď:
-  "souvisí"   – mění tytéž zákony nebo tutéž oblast jako tisk;
-  "nesouvisí" – mění jiný zákon nebo oblast bez věcné vazby na předmět tisku;
-  "sporné"    – mění jiný zákon, ale s možnou vazbou na předmět tisku, nebo nelze rozhodnout.
-- U "nesouvisí" a "sporné" uveď do pole "duvod" jednu věcnou větu: který zákon nebo oblast
-  návrh mění a čeho se týká tisk (např. „Mění zákon o hazardních hrách, tisk se týká
-  daně z příjmů.“). U "souvisí" nech "duvod" prázdný.
+  "souvisí"   – má úzký vztah k předmětu nebo k účelu tisku;
+  "nesouvisí" – nemá úzký vztah ani k předmětu, ani k účelu tisku;
+  "sporné"    – vztah je jen volný nebo nepřímý, nebo z textu nelze rozhodnout.
+- U "nesouvisí" a "sporné" uveď do pole "duvod" jednu věcnou větu: co upravuje návrh
+  a co upravuje tisk (např. „Návrh zavádí bonus za školkovné, tisk zavádí mimořádnou
+  sektorovou daň.“). U "souvisí" nech "duvod" prázdný.
 - Toto posouzení je pouze popis vztahu textů. Nehodnoť, zda je postup autora správný.
 
 NESTRANNOST
@@ -194,21 +207,6 @@ def prehled_casti(par):
     return out
 
 
-RIA_RE = re.compile(r"(?i)hodnocení\s+dopadů\s+regulace|^\s*RIA\s*$")
-
-
-def najdi_ria(files, obecna):
-    """RIA v obecné části (pak je už ve vstupu), nebo v samostatné příloze tisku."""
-    if any(RIA_RE.search(l) for l in obecna if len(l) < 120):
-        return None, "v obecné části"
-    for url, name, label in files:
-        if re.search(r"(?i)RIA|hodnocení dopadů", label) and re.search(r"\.(docx|pdf)$", name, re.I):
-            r = get(url)
-            if r is not None:
-                return lines(text_of(r.content)), f"příloha {name}"
-    return None, "nenalezena"
-
-
 def tisk_files(obd, ct):
     doc, files, _ = page(f"{BASE}/sqw/text/tiskt.sqw?O={obd}&CT={ct}&CT1=0")
     out = []
@@ -265,38 +263,50 @@ class Data:
         return self._tisk_cache[(obd, ct)]
 
 
+def pocet_odrazek(dz_slov):
+    return next(n for hranice, n in ODRAZKY_PODLE_DZ if dz_slov < hranice)
+
+
+def _zkrat(ls, max_slov):
+    out, n = [], 0
+    for l in ls:
+        if n + len(l.split()) > max_slov:
+            out.append("[… zkráceno kvůli délce …]")
+            break
+        out.append(l)
+        n += len(l.split())
+    return out
+
+
 def vstup_zakon(d, obd, ct):
     t = d.tisk(obd, ct)
     files, ls, name = d.tisk_text(obd, ct)
     if t is None or ls is None:
         print(f"!! tisk {ct}/{obd}: nenalezen text ({[f[1] for f in files]})")
         return None
-    par, ob, _ = split_navrh(ls)
-    casti = prehled_casti(par)
-    ria, kde = najdi_ria(files, ob)
-    obecna = "\n".join(ob)
-    if wc(obecna) > OBECNA_MAX:
-        obecna = " ".join(obecna.split(" ")[:OBECNA_MAX]) + "\n[… zkráceno …]"
+    par, ob, zv = split_navrh(ls)
+    pw, ow, zw = (sum(len(l.split()) for l in x) for x in (par, ob, zv))
+    n = pocet_odrazek(ow + zw)
+    zkraceno = ""
+    if pw + ow + zw > CELKEM_MAX:  # strop: nejdřív zvláštní část, pak paragrafové znění
+        zv = _zkrat(zv, max(0, CELKEM_MAX - pw - ow))
+        zkraceno = "zvláštní část"
+        if pw + ow > CELKEM_MAX:
+            par = _zkrat(par, max(2000, CELKEM_MAX - ow))
+            zkraceno += " + paragrafové znění"
     attrs = dict(id=f"t{ct}", tisk=f"{ct}/{obd}", nazev=t[10], uplny_nazev=t[15] or "",
                  druh="vládní návrh zákona" if t[1] == "1" else "návrh zákona",
-                 predkladatele=d.predkladatele(t), rozsah=f"paragrafové znění {wc(' '.join(par))} slov, částí {len(casti) or 1}")
+                 predkladatele=d.predkladatele(t), pocet_odrazek=n)
     head = " ".join(f'{k}="{str(v).replace(chr(34), chr(39))}"' for k, v in attrs.items())
-    body = ""
-    if wc(" ".join(par)) <= PARAG_CELE:
-        body += "<paragrafove_zneni>\n" + "\n".join(par) + "\n</paragrafove_zneni>\n"
-    elif casti:
-        body += "<prehled_casti>\n" + "\n".join(casti) + "\n</prehled_casti>\n"
-    body += f"<obecna_cast_duvodove_zpravy>\n{obecna}\n</obecna_cast_duvodove_zpravy>\n"
-    if ria:
-        rt = "\n".join(ria)
-        if wc(rt) > RIA_MAX:
-            rt = " ".join(rt.split(" ")[:RIA_MAX]) + "\n[… zkráceno …]"
-        body += f"<ria>\n{rt}\n</ria>\n"
+    body = ("<paragrafove_zneni>\n" + "\n".join(par) + "\n</paragrafove_zneni>\n"
+            "<duvodova_zprava_obecna_cast>\n" + "\n".join(ob) + "\n</duvodova_zprava_obecna_cast>\n")
+    if zv:
+        body += "<duvodova_zprava_zvlastni_cast>\n" + "\n".join(zv) + "\n</duvodova_zprava_zvlastni_cast>\n"
     prompt = f"Shrň následující návrh zákona podle pravidel.\n\n<navrh {head}>\n{body}</navrh>\n"
-    print(f"  vstup tisk {ct}/{obd} ({name}): parag {wc(' '.join(par))}, částí {len(casti)}, obecná {wc('\n'.join(ob))}, "
-          f"RIA {kde} ({wc(' '.join(ria)) if ria else 0} slov), prompt {wc(prompt)} slov", flush=True)
+    print(f"  vstup tisk {ct}/{obd} ({name}): parag {pw}, obecná {ow}, zvláštní {zw}, odrážek {n}, "
+          f"prompt {wc(prompt)} slov" + (f", ZKRÁCENO: {zkraceno}" if zkraceno else ""), flush=True)
     return dict(kind="zakon", id=attrs["id"], label=f"tisk {ct}/{obd} – {t[10]} ({attrs['predkladatele']})",
-                prompt=prompt, source=prompt)
+                prompt=prompt, source=prompt, n=n)
 
 
 PLATNE_RE = re.compile(r"(?i)^platné\s+znění")
@@ -462,7 +472,12 @@ def run_model(model, items, out):
             if isinstance(v, dict):
                 log.append(f"  souvislost: {v.get('souvislost')} | důvod: {v.get('duvod')} | autoři: {v.get('autori')}")
             bad = bad_quotes(bullets, it["source"])
-            log.append(f"  [odrážek {len(bullets)}" + (f"; NEDOSLOVNÉ CITACE: {bad}" if bad else "") + "]")
+            dlouhe = [len(b.split()) for b in bullets if len(b.split()) > ODRAZKA_MAX_SLOV]
+            delky = [len(b.split()) for b in bullets]
+            log.append(f"  [odrážek {len(bullets)}" + (f" (cíl {it['n']})" if it.get("n") else "")
+                       + f"; slov na odrážku max {max(delky, default=0)}, průměr {sum(delky) // max(1, len(delky))}"
+                       + (f"; NAD {ODRAZKA_MAX_SLOV} SLOV: {dlouhe}" if dlouhe else "")
+                       + (f"; NEDOSLOVNÉ CITACE: {bad}" if bad else "") + "]")
     log.append(f"\n### CELKEM {model}: {dict((k, round(v, 3)) for k, v in tot.items())}")
     out[model] = "\n".join(log)
 
