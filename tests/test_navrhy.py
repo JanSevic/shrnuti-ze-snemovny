@@ -163,3 +163,10 @@ def test_stahovani_waits_for_outage_probe(tmp_path, monkeypatch):
     st2 = navrhy.Stahovani(minutes=0.005)
     assert st2.get("http://x/b", tmp_path / "b") is None and st2.stats["odlozeno"] == 1  # rozpočet došel při čekání
     assert calls == ["http://x/a"]
+
+
+def test_je_zakon():
+    assert navrhy.je_zakon(1, "Vládní návrh zákona o státním rozpočtu České republiky na rok 2027")
+    assert navrhy.je_zakon(2, "Návrh poslanců … na vydání ústavního zákona o celostátním referendu")
+    assert not navrhy.je_zakon(1, "Vládní návrh rozpočtu Státního fondu podpory investic na rok 2027")
+    assert not navrhy.je_zakon(3, "Vládní návrh zákona")

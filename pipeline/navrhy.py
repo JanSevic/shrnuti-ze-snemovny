@@ -54,6 +54,14 @@ COLS = {
 DRUH_VLADNI = 1  # tisky.id_druh: 1 = vládní návrh zákona, 2 = ostatní návrhy zákonů (poslanci, Senát, kraje)
 DRUHY_ZAKONU = {1, 2}
 SD_PN = 13  # sd_dokument.typ: písemný pozměňovací návrh
+
+
+def je_zakon(druh: int | None, nazev: str | None) -> bool:
+    """Návrh zákona. Druh 1/2 mají i vládní návrhy usnesení (rozpočty státních fondů, závěrečný
+    účet), ty se poznají podle názvu bez slova „zákon“."""
+    return druh in DRUHY_ZAKONU and "zákon" in (nazev or "").lower()
+
+
 ZA_SOUHRNNY = 10  # tisky_za.id_druh: souhrnný tisk „Pozměňovací a jiné návrhy“
 
 
@@ -105,7 +113,7 @@ def load_tables(tisky_zip: Path, sd_zip: Path | None, periods: set[int]) -> tupl
         t = Tisk(
             obd=obd, ct=ct, id_tisk=tid, vladni=druh == DRUH_VLADNI, nazev=r["nazev_tisku"] or "",
             uplny_nazev=r["uplny_nazev_tisku"] or "", predlozeno=d.isoformat() if d else "",
-            navrhovatel=r["navrhovatel"] or "", zakon=druh in DRUHY_ZAKONU,
+            navrhovatel=r["navrhovatel"] or "", zakon=je_zakon(druh, r["uplny_nazev_tisku"] or r["nazev_tisku"]),
         )
         if to_int(r["id_osoba"]):
             t.predkladatele = [to_int(r["id_osoba"])]

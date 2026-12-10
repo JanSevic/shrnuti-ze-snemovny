@@ -313,6 +313,14 @@ web běží, noční běh funguje. Aktuální stav:
   v `tisky_za` (id_druh 8) se soubory `tiskt.sqw?CT1=<cislo_za>`; zeptat se autora, zda je
   přidat do kontextu PN. (2) Repozitářová proměnná `SUMMARY_MAX_CALLS` (autor ji zvýšil) by
   teď omezovala nové čerpání podle limitu – zvýšit nebo smazat (výchozí pojistka 1000).
+  *Zkouška na skutečných datech 10. 12.* (`scripts/probe_navrhy.py`, 10. obd., odpoledne, psp.cz
+  většinu času neodpovídal): za 72 min stažen text 55 tisků (DOCX), PN zatím žádný (stahují se
+  až po tiscích; cache se mezi nocemi zachovává, takže se postupně doplní). Odrážky 3/6/8/10:
+  8/15/16/10. Bez rozpoznané důvodové zprávy byly 3 tisky (`scripts/probe_dz.py`): dva vládní
+  návrhy usnesení k rozpočtům fondů (mají id_druh návrhu zákona, teď se vyřazují podle názvu
+  bez „zákon“) a státní rozpočet 324/10, jehož důvodová zpráva je v samostatných přílohách
+  (shrne se jen z paragrafového znění, 3 odrážky). Organizace mimo Sněmovnu: 3× Ministerstvo
+  financí u poslaneckých návrhů.
   *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
   - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
     id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,
