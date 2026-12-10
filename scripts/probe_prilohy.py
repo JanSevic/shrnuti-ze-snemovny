@@ -42,4 +42,10 @@ for obd, ct in rozpocty[:4]:
         print("  začátek:", [x[:100] for x in ls[:12]])
         hits = [(i, x[:110]) for i, x in enumerate(ls) if len(x) < 140 and re.search(r"(?i)důvodov|odůvodn|obecná část|zvláštní část", x)]
         print("  nadpisy:", hits[:15])
+    t = tisky[(obd, ct)]
+    hlavni = navrhy.file_info(st, obd, navrhy.pick_file(files, navrhy.main_file_pattern(ct)))
+    if hlavni and hlavni.get("text"):
+        res = navrhy.with_attachments(st, obd, ct, html, hlavni, t.rozpocet)
+        print("\n  with_attachments: dz_soubor", res.get("dz_soubor"), "; podklady:",
+              [(x["svazek"], x["soubor"], len(x["text"].split()), x["text"].split("\n")[:3]) for x in res.get("podklady") or []])
 print("\n===== KONEC")
