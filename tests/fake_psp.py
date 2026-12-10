@@ -100,6 +100,8 @@ def build_navrhy(root: Path, od: Path) -> None:
          None, None, "Návrh poslanců na vydání zákona, kterým se mění zákon o dálnicích"],
         [9011, 1, 1, 11, 0, 1, None, 173, 200, "Vláda", "Vl.n.z. o mýtu", "1.6.2023", "1.6.2023", None, None,
          "Vládní návrh zákona o mýtném"],
+        [9013, 3, 1, 13, 0, 1, None, 173, 200, "Vláda", "Vl.n.z. o státním rozpočtu ČR na rok 2024", "2.10.2023",
+         "2.10.2023", None, None, "Vládní návrh zákona o státním rozpočtu České republiky na rok 2024"],
         [9012, 2, 1, 12, 0, 3, None, 173, None, "Senát", "N.z. o senátních věcech", "1.1.2023", "1.1.2023", None,
          None, "Senátní návrh zákona o senátních věcech"],
     ]
@@ -138,6 +140,15 @@ def build_navrhy(root: Path, od: Path) -> None:
                      "Obecná část", "Vláda chce vybrat víc peněz.", "Zvláštní část", "K § 1: Platí všichni."],
                     company="Ministerstvo dopravy"))
     sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=12&CT1=0", page("<p>Bez souborů</p>"))
+    # státní rozpočet: důvodová zpráva v samostatné příloze (t0013c0), ostatní přílohy jsou tabulky
+    sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=13&CT1=0", page(
+        file_link(7010, "t001300.docx") + file_link(7011, "t0013a0.xlsx") + file_link(7012, "t0013b0.docx")
+        + file_link(7013, "t0013c0.docx")))
+    orig(7010, docx(["Vládní návrh", "ZÁKON", "o státním rozpočtu České republiky na rok 2024",
+                     "§ 1 Příjmy státního rozpočtu se stanoví částkou 2 000 mld. Kč."], company="Ministerstvo financí"))
+    orig(7012, docx(["Příloha č. 1 k zákonu", "Ukazatel v Kč", "Příjmy celkem 2 000"]))
+    orig(7013, docx(["Důvodová zpráva", "k návrhu zákona o státním rozpočtu České republiky na rok 2024", "Obecná část",
+                     "Rozpočet je schodkový, schodek činí 250 mld. Kč.", "Zvláštní část", "K § 1: Příjmy."]))
     sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=10&CT1=2", page(file_link(7004, "t001002.docx")))
     orig(7004, docx(["Usnesení hospodářského výboru", "Komplexní pozměňovací návrh",
                      "V § 5 se rychlost 130 km/h nahrazuje rychlostí 140 km/h."]))

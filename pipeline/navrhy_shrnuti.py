@@ -29,7 +29,7 @@ from pathlib import Path
 
 from . import claude, config
 from .build_data import write_json
-from .navrhy import WORK_FILE
+from .navrhy import WORK_FILE, dz_index
 
 log = logging.getLogger(__name__)
 
@@ -185,9 +185,7 @@ def wc(s: str) -> int:
 
 def split_navrh(ls: list[str]) -> tuple[list[str], list[str], list[str]]:
     """(paragrafové znění, obecná část DZ, zvláštní část DZ) jako seznamy řádků."""
-    dz = next((i for i, l in enumerate(ls) if re.fullmatch(r"(?i)d[ůu]vodov[áa]\s+zpr[áa]va\.?", l)), None)
-    if dz is None:
-        dz = next((i for i, l in enumerate(ls) if re.match(r"(?i)d[ůu]vodov[áa]\s+zpr[áa]va\b", l) and len(l) < 60), None)
+    dz = dz_index(ls)
     if dz is None:
         return ls, [], []
     body = ls[dz + 1:]

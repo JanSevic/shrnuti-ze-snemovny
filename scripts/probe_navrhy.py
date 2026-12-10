@@ -38,6 +38,12 @@ print(f"tisky: {len(T)}, z toho návrhy zákonů {sum(t['zakon'] for t in T)}, k
 print(f"PN: {len(P)}, ke shrnutí {sum(p['shrnout'] for p in P)}, s textem {sum(bool(p['text']) for p in P)}, "
       f"s datem {sum(bool(p['datum']) for p in P)}")
 print("soubory tisků:", Counter((t["soubor"] or "-").rsplit(".", 1)[-1] for t in T))
+U = [(t["id"], len(t.get("usneseni") or []), sum(len(u["text"].split()) for u in t.get("usneseni") or [])) for t in T]
+print(f"usnesení výborů: u {sum(1 for x in U if x[1])} tisků, celkem {sum(x[1] for x in U)}; slov (nejvíc):",
+      sorted(U, key=lambda x: -x[2])[:8])
+zak = json.loads((dist / "data" / obd / "zakony.json").read_text()) if (dist / "data" / obd / "zakony.json").exists() else []
+print(f"zakony.json: {len(zak)} návrhů zákonů; s důvodovou zprávou z přílohy:", [z["id"] for z in zak if z.get("dz_url")])
+print("druhy (vládní/ostatní):", Counter(z["vladni"] for z in zak))
 q = NS.NavrhyFronta(w, {})
 kinds = Counter(j["kind"] for j in q.jobs)
 print(f"úloh: {dict(kinds)}; PN v dávkách: {sum(len(j['items']) for j in q.jobs if j['kind'] == 'pn')}")

@@ -51,15 +51,12 @@ COLS = {
     "tisky_za": ["id_tisk", "cislo_za", "id_tisk_za", "id_druh", "nazev_tisku_za", "uplny_nazev_tisku_za", "zverejneno"],
     "sd_dokument": ["id_dokument", "id_obdobi", "cislo", "typ", "nazev", "predkladatel", "ct", "id_x", "end"],
 }
-DRUH_VLADNI = 1  # tisky.id_druh: 1 = vládní návrh zákona, 2 = ostatní návrhy zákonů (poslanci, Senát, kraje)
-DRUHY_ZAKONU = {1, 2}
+# tisky.id_druh (číselník druh_tisku, ověřeno 10. 12. 2026): 1 = vládní návrh zákona, 2 = návrh zákona
+# (poslanci, Senát, kraje), 3 = státní rozpočet (vládní návrh zákona o státním rozpočtu); rozpočty
+# státních fondů, zprávy apod. jsou 5 „Zpráva a jiné“, mezinárodní smlouvy 4
+DRUHY_VLADNI = {1, 3}
+DRUHY_ZAKONU = {1, 2, 3}
 SD_PN = 13  # sd_dokument.typ: písemný pozměňovací návrh
-
-
-def je_zakon(druh: int | None, nazev: str | None) -> bool:
-    """Návrh zákona. Druh 1/2 mají i vládní návrhy usnesení (rozpočty státních fondů, závěrečný
-    účet), ty se poznají podle názvu bez slova „zákon“."""
-    return druh in DRUHY_ZAKONU and "zákon" in (nazev or "").lower()
 
 
 ZA_SOUHRNNY = 10  # tisky_za.id_druh: souhrnný tisk „Pozměňovací a jiné návrhy“
@@ -113,9 +110,9 @@ def load_tables(tisky_zip: Path, sd_zip: Path | None, periods: set[int]) -> tupl
         druh = to_int(r["id_druh"])
         d = to_date(r["predlozeno"]) or to_date(r["rozeslano"])
         t = Tisk(
-            obd=obd, ct=ct, id_tisk=tid, vladni=druh == DRUH_VLADNI, nazev=r["nazev_tisku"] or "",
+            obd=obd, ct=ct, id_tisk=tid, vladni=druh in DRUHY_VLADNI, nazev=r["nazev_tisku"] or "",
             uplny_nazev=r["uplny_nazev_tisku"] or "", predlozeno=d.isoformat() if d else "",
-            navrhovatel=r["navrhovatel"] or "", zakon=je_zakon(druh, f'{r["uplny_nazev_tisku"] or ""} {r["nazev_tisku"] or ""}'),
+            navrhovatel=r["navrhovatel"] or "", zakon=druh in DRUHY_ZAKONU,
         )
         if to_int(r["id_osoba"]):
             t.predkladatele = [to_int(r["id_osoba"])]
@@ -197,6 +194,19 @@ def pick_file(files: list[tuple[str, str]], pattern: str | None = None) -> tuple
         if hit:
             return hit[0]
     return None
+
+
+def dz_index(ls: list[str]) -> int | None:
+    """Řádek s nadpisem „Důvodová zpráva“ (oddělí paragrafové znění od důvodové zprávy)."""
+    i = next((i for i, l in enumerate(ls) if re.fullmatch(r"(?i)d[ůu]vodov[áa]\s+zpr[áa]va\.?", l)), None)
+    if i is None:
+        i = next((i for i, l in enumerate(ls) if re.match(r"(?i)d[ůu]vodov[áa]\s+zpr[áa]va\b", l) and len(l) < 60), None)
+    return i
+
+
+def attachment_pattern(ct: int) -> str:
+    """Samostatné přílohy tisku (t0324a0.docx, t0324i0.pdf …) – u státního rozpočtu je v nich důvodová zpráva."""
+    return rf"(t{ct:04d}[a-z]\d)\.(docx?|pdf)"
 
 
 def main_file_pattern(ct: int, za: int = 0) -> str:
@@ -318,6 +328,24 @@ def file_info(st: Stahovani, obd: int, f: tuple[str, str] | None) -> dict | None
     return info | {"nazev": name, "url": url}
 
 
+def with_attached_dz(st: Stahovani, obd: int, ct: int, html: str, info: dict) -> dict:
+    """Hlavní soubor bez důvodové zprávy (státní rozpočet): najde ji v samostatné příloze tisku
+    (soubor začínající nadpisem „Důvodová zpráva“) a připojí ji za text (autor 10. 12. 2026)."""
+    stems: dict[str, list] = defaultdict(list)
+    for f in parse_tisk_page(html, tisk_url(obd, ct)):
+        m = re.fullmatch(attachment_pattern(ct), f[1], re.I)
+        if m:
+            stems[m.group(1).lower()].append(f)
+    # nejdřív přílohy ve Wordu (důvodová zpráva bývá DOCX, tabulky PDF/XLSX)
+    order = sorted(stems, key=lambda k: (not any(n.lower().endswith((".docx", ".doc")) for _, n in stems[k]), k))
+    for stem in order:
+        fi = file_info(st, obd, pick_file(stems[stem]))
+        ls = ((fi or {}).get("text") or "").split("\n")
+        if fi and fi.get("text") and dz_index(ls[:10]) is not None:
+            return info | {"text": info["text"] + "\n" + fi["text"], "dz_soubor": fi["nazev"], "dz_url": fi["url"]}
+    return info
+
+
 def _safe(fn):
     """Chyba u jednoho návrhu (poškozená stránka, soubor) nezastaví zpracování ostatních."""
 
@@ -378,6 +406,8 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
             html = st.page(tisk_url(obd, ct), dest, refetch=True)  # soubor mohl přibýt
             f = pick_file(parse_tisk_page(html, tisk_url(obd, ct)), main_file_pattern(ct)) if html else None
         info = file_info(st, obd, f)
+        if t.zakon and html and info and info.get("text") and dz_index(info["text"].split("\n")) is None:
+            info = with_attached_dz(st, obd, ct, html, info)
         prednesene: dict[int, str] = {}
         for za in t.souhrnne:
             i2 = file_info(st, obd, za_file(za))
@@ -487,6 +517,7 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
             "soubor": (f or {}).get("nazev"), "soubor_url": (f or {}).get("url"),
             "meta": meta, "mimo": dokumenty.mimo_snemovnu(meta, t.vladni),
             "text": bool((f or {}).get("text")), "pn": n_pn.get(key, 0),
+            **({"dz_url": f["dz_url"]} if (f or {}).get("dz_url") else {}),  # důvodová zpráva v samostatné příloze
         }
         zakony[t.obd].append(web)
         for o in shown:

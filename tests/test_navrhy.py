@@ -179,12 +179,6 @@ def test_stahovani_waits_for_outage_probe(tmp_path, monkeypatch):
     assert calls == ["http://x/a"]
 
 
-def test_je_zakon():
-    assert navrhy.je_zakon(1, "Vládní návrh zákona o státním rozpočtu České republiky na rok 2027")
-    assert navrhy.je_zakon(2, "Návrh poslanců … na vydání ústavního zákona o celostátním referendu")
-    assert not navrhy.je_zakon(1, "Vládní návrh rozpočtu Státního fondu podpory investic na rok 2027")
-    assert not navrhy.je_zakon(3, "Vládní návrh zákona")
-
 
 def test_limit_spotreba_z_prirustku():
     lim = claude.Limit(Path("/nonexistent/l.json"))

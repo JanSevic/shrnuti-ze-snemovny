@@ -235,9 +235,12 @@ def test_navrhy_data(built):
     assert ministr["zakony"][0]["vladni"] and ministr["zakony"][0]["mimo"] == []  # ministerstvo se u vládních nehlásí
     # přehled všech návrhů zákonů období (i Senát bez osoby na webu)
     zakony = load(dist / "data" / "9" / "zakony.json")
-    assert [z["id"] for z in zakony] == ["t11", "t10", "t12"]
-    assert zakony[1]["pn"] == 1 and zakony[1]["predkladatele"][0] == {"id": 101, "name": "Jan Novák"}
-    assert load(dist / "data" / "periods.json")["periods"][1]["n_zakony"] == 3
+    assert [z["id"] for z in zakony] == ["t13", "t11", "t10", "t12"]
+    rozpocet = zakony[0]
+    assert rozpocet["vladni"] and rozpocet["dz_url"].endswith("idd=7013")  # důvodová zpráva ze samostatné přílohy
+    assert rozpocet["mimo"] == []  # ministerstvo se u vládních návrhů nehlásí
+    assert zakony[2]["pn"] == 1 and zakony[2]["predkladatele"][0] == {"id": 101, "name": "Jan Novák"}
+    assert load(dist / "data" / "periods.json")["periods"][1]["n_zakony"] == 4
     assert load(dist / "data" / "9" / "o" / "101.json")["navrhy"] == {"zakony": 1, "pn": 1}
     assert not (dist / "data" / "9" / "n" / "103.json").exists()
     assert (state / "work" / "navrhy.json.gz").exists()
@@ -254,10 +257,12 @@ def test_navrhy_summaries(built):
     zsum = load(dist / "data" / "9" / "zsum.json")
     assert zsum["t10"]["s"] == "ok" and zsum["t12"] == {"s": "notext"}  # Senát: tisk bez souboru
     status = load(dist / "data" / "summary-status.json")
-    assert status["navrhy"] == {"zakony_ok": 2, "zakony_notext": 1, "pn_ok": 2}
+    assert status["navrhy"] == {"zakony_ok": 3, "zakony_notext": 1, "pn_ok": 2}
     prompts = (dist.parent / "prompts.txt").read_text("utf-8")
+    rozpocet_prompt = next(p for p in prompts.split("=====") if '<navrh id="t13"' in p)
+    assert "schodek činí 250 mld. Kč" in rozpocet_prompt.split("<duvodova_zprava_obecna_cast>")[1]
     pn_prompt = next(p for p in prompts.split("=====") if '<pn id="501"' in p)
     assert "<usneseni_vyboru" in pn_prompt and "140 km/h" in pn_prompt  # usnesení výboru jako kontext PN
     beh = status["posledni_beh"]
-    assert beh["limit"]["pet_hodin"] == 0.1 and beh["fronty"]["navrhy"]["nova"] == 4
+    assert beh["limit"]["pet_hodin"] == 0.1 and beh["fronty"]["navrhy"]["nova"] == 5
     assert (state / "navrhy-summaries.jsonl.gz").exists() and (state / "limit.json").exists()
