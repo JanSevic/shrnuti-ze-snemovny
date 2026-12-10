@@ -340,3 +340,159 @@ Pozměňovací návrhy Opusu jsou z opakovaného běhu (v prvním vrátil klíč
 
 ### CELKEM opus: {'input_tokens': 4.0, 'output_tokens': 7962.0, 'cache_read_input_tokens': 1781.0, 'cache_creation_input_tokens': 60044.0, 'cost_usd': 0.64, 'sec': 68.197}
 ```
+
+## Opus medium – výstup (10. 12. 2026)
+
+```
+== MODEL opus@medium
+====================================================================================================
+### volání (1 dok.): 8 s, vstup 2+0+7077 tok., výstup 683 tok., $0.070, model claude-opus-5-5
+
+**tisk 103/10 – Novela z. o elektronických úkonech a autorizované konverzi (Jan Bureš, Karel Haas, Renáta Zajíčková, Štěpán Slovák, Petr Sokol, Jana Černochová, Libor Hoppe, Jakub Janda, Petr Bendl, Jan Skopeček)**
+  - Podle předkladatelů má návrh řešit to, že cizinci pobírající české sociální dávky si datovou schránku zřizují jen výjimečně, takže jsou pro úřady obtížně kontaktní, a to i kvůli chybějícímu trvalému pobytu v Česku.
+  - Zavádí automatické zřízení datové schránky cizincům, kterým vznikne nárok na dávku tuzemského sociálního systému, a to i když v Česku nepodnikají.
+  - Ukládá úřadům, které dávky přiznávají, informovat Digitální a informační agenturu o vzniku nároku cizince na dávku, aby mu mohla datovou schránku zřídit.
+  - Zavádí tuto informační povinnost u dávek státní sociální podpory, důchodového a nemocenského pojištění, pomoci v hmotné nouzi a dávek pro osoby se zdravotním postižením, aniž by měnil podmínky nároku na tyto dávky.
+  - Předkladatelé neočekávají zvýšení výdajů státního rozpočtu a připouštějí úspory na doručování písemností cizincům, jejichž výši však podle nich nelze přesně odhadnout.
+  - Předkladatelé uvádějí, že cizinci, kteří nesplní povinnosti potřebné pro nárok na dávku ani po výzvě do datové schránky, mohou krátkodobě přijít o část příjmu, což má podle nich zároveň motivovat k hledání práce a omezit dlouhodobou závislost na dávkách.
+  [odrážek 6]
+
+### volání (1 dok.): 7 s, vstup 2+1585+10827 tok., výstup 719 tok., $0.101, model claude-opus-5-5
+
+**tisk 119/10 – Novela z. o doplňkovém penzijním spoření (Alena Schillerová, Patrik Nacher, Boris Šťastný, Tomio Okamura, Taťána Malá)**
+  - Podle předkladatelů má řešit situaci tzv. „uzamčených účastníků“ penzijního spoření a připojištění, kteří od 1. července 2024 kvůli přiznání starobního důchodu ztratili nárok na státní příspěvek, ale nemohli ze systému vystoupit bez finančních ztrát.
+  - Zakládá nárok na jednorázové vyrovnání ze všech prostředků účastníkům, kteří uzavřeli smlouvu do 29. prosince 2023 a nesplňují obecné podmínky pro jednorázové vyrovnání ani pro nárok na státní příspěvek, a to i do budoucna pro ty, kterým se důchod přizná později.
+  - Ukládá Ministerstvu financí vrátit státní příspěvek účastníkům, kteří od 1. ledna 2024 do účinnosti zákona ze systému vystoupili a o příspěvek kvůli tomu přišli, pokud o něj do 6 měsíců od účinnosti zákona písemně požádají svou penzijní společnost.
+  - Ukládá penzijním společnostem vyplatit vrácený příspěvek do 1 měsíce od jeho připsání a účastníkům, kteří při výstupu přišli i o vlastní prostředky, vyplatit také tyto prostředky.
+  - Osvobozuje vyplacená plnění od daně z příjmů fyzických osob a zajišťuje, že produkt kvůli nové možnosti předčasného výstupu nepřestane být daňově podporovaným spořením na stáří.
+  - Stanoví účinnost od prvního dne měsíce následujícího po vyhlášení a předkladatelé navrhují schválení již v prvém čtení.
+  - Předkladatelé uvádějí, že možnost bezztrátového výstupu se týká asi 150 000 lidí, vrácení státního příspěvku asi 16 000 lidí a vrácení vlastních prostředků asi 100 lidí, přičemž náklady státního rozpočtu odhadují zhruba na 60 milionů Kč.
+  [odrážek 7]
+
+### volání (1 dok.): 14 s, vstup 2+1585+9198 tok., výstup 1475 tok., $0.103, model claude-opus-5-5
+
+**tisk 894/9 – N.z. o povinném příspěvku na produkty spoření na stáří (Viktor Vojtko, Zbyněk Stanjura, Marian Jurečka, Pavla Pivoňka Vaňková, Jiří Navrátil, Michael Kohajda, Miloš Nový, Martin Dlouhý, Jan Skopeček, Jan Bauer)**
+  - Podle předkladatelů má návrh pomoci zaměstnancům v rizikové práci třetí kategorie naspořit ve třetím penzijním pilíři peníze na tzv. předdůchod, protože tito zaměstnanci byli při projednávání loňské důchodové novely vyřazeni ze snížení důchodového věku, které nakonec platí jen pro práci čtvrté kategorie.
+  - Ukládá zaměstnavatelům od 1. července 2025 měsíčně platit zaměstnanci na penzijní připojištění nebo doplňkové penzijní spoření povinný příspěvek, pokud vykonává rizikovou práci třetí kategorie kvůli vibracím, chladu, teplu nebo celkové fyzické zátěži.
+  - Stanoví výši příspěvku na 3 % vyměřovacího základu, pokud zaměstnanec v měsíci odpracuje 3 až 10 rizikových směn, a na 4 %, pokud jich odpracuje alespoň 11; zaměstnavatel příspěvek zaplatí do konce následujícího měsíce.
+  - Přiznává právo na příspěvek až od měsíce následujícího poté, co o něj zaměstnanec písemně požádá a uvede svou penzijní společnost a číslo účtu.
+  - Ukládá zaměstnavateli písemně informovat zaměstnance o právu na příspěvek před zahájením rizikové práce (u stávajících zaměstnanců do 15 dnů od účinnosti zákona) a vydat mu potvrzení o prvním zaplacení příspěvku.
+  - Zavádí pokuty do 2 milionů Kč za nezaplacení příspěvku a do 200 000 Kč za nesplnění informační povinnosti nebo nevydání potvrzení; dodržování zákona bude kontrolovat inspekce práce.
+  - Zmírňuje u spoření, na které zaměstnavatel platil povinný příspěvek, podmínky pro čerpání předdůchodu: minimální doba spoření klesá na 1 rok a 3 měsíce a věková hranice pro čerpání se snižuje o 3 roky a 9 měsíců.
+  - Předkladatelé uvádějí, že státní rozpočet může přijít o daňové příjmy, protože příspěvky zaměstnavatele jsou do 50 000 Kč ročně osvobozené od daně a zaměstnavatelům snižují základ daně.
+  - Předkladatelé dále nevylučují mírně vyšší náklady inspekce práce a náklady veřejných zaměstnavatelů, pokud zaměstnávají lidi v takto rizikové práci.
+  [odrážek 9]
+
+### volání (1 dok.): 19 s, vstup 2+1585+16770 tok., výstup 2177 tok., $0.178, model claude-opus-5-5
+
+**tisk 381/10 – Vl. n. ústav. zákona o referendu (vláda – Jeroným Tejc)**
+  - Vláda návrh zdůvodňuje tím, že Česká republika je jednou z mála evropských zemí bez obecného zákona o referendu; podle ní má referendum výjimečně doplnit zastupitelskou demokracii, umožnit občanům rozhodovat o zásadních otázkách přímo a zvýšit vliv veřejného mínění na výkon moci.
+  - Zavádí celostátní referendum, které může navrhnout občan nebo skupina občanů starších 18 let s peticí alespoň 300 000 občanů, podanou vládě do 12 měsíců od oznámení začátku sběru podpisů.
+  - Umožňuje navrhnout referendum také Parlamentu, a to se souhlasem nadpoloviční většiny všech poslanců a nadpoloviční většiny přítomných senátorů.
+  - Vylučuje z referenda mimo jiné základní práva a svobody, změny ústavního pořádku, státní rozpočet a daně, členství v EU a NATO, obranu a bezpečnost, jmenování a odvolávání osob, soudy, Českou národní banku a Nejvyšší kontrolní úřad; referendem také nelze přijímat, měnit ani rušit právní předpisy.
+  - Ukládá vládě do 90 dnů ověřit náležitosti návrhu a předat ho Ústavnímu soudu, který do 6 měsíců posoudí jeho soulad s ústavním pořádkem; prezident pak referendum vyhlásí do 30 dnů a koná se za 90 až 180 dní.
+  - Stanoví, že referendum v posledních 12 měsících volebního období se spojí s volbami a během nouzového stavu, stavu ohrožení státu nebo válečného stavu se nekoná.
+  - Stanoví, že výsledek je závazný, pokud pro něj hlasuje nadpoloviční většina hlasujících a zároveň alespoň 35 % oprávněných voličů; takový výsledek zavazuje na 5 let prezidenta, vládu i obě komory Parlamentu, jinak má jen konzultativní povahu a o stejné věci lze hlasovat znovu nejdříve po 5 letech.
+  - Svěřuje hlasovací právo občanům od 18 let a podrobnosti, jako je ověřování podpisů, kampaň a soudní přezkum, ponechává prováděcímu zákonu, který musí schválit obě komory; účinnost nastává prvním dnem druhého kalendářního roku po vyhlášení.
+  - Vláda uvádí, že náklady budou záviset na počtu konaných referend; pro srovnání stálo referendum o vstupu do EU v roce 2003 asi 401,6 mil. Kč a volby do Poslanecké sněmovny v roce 2025 asi 733,8 mil. Kč, přičemž hlasování v zahraničí by náklady zvýšilo.
+  - Jako hlavní riziko vláda uvádí možný únik údajů podporovatelů petice, které mohou prozrazovat jejich politické názory; ochranu údajů má zajistit prováděcí zákon a elektronický nástroj pro sběr podpisů.
+  [odrážek 10]
+
+### volání (1 dok.): 17 s, vstup 2+1585+47462 tok., výstup 1813 tok., $0.416, model claude-opus-5-5
+
+**tisk 162/10 – Novela z. - občanský soudní řád (vláda – Jeroným Tejc)**
+  - Vláda návrh zdůvodňuje povinností převzít do 7. května 2026 evropskou směrnici o ochraně osob zapojených do veřejné debaty před zneužívajícími žalobami (tzv. SLAPP), dále rozsudky Soudního dvora EU o doručování do ciziny a rozsudkem Evropského soudu pro lidská práva ve věci Machalický, podle něhož civilní soudy porušily presumpci neviny.
+  - Zavádí zvláštní ochranu pro žalované kvůli svému projevu, vědecké či umělecké činnosti, shromažďování, sdružování nebo peticím a kvůli činnostem s nimi přímo spojeným, pokud se týkají věcí veřejného zájmu; ochrana se nad rámec směrnice vztahuje i na čistě vnitrostátní spory a takové žaloby mají soudy vyřizovat přednostně.
+  - Umožňuje soudu na návrh žalovaného uložit žalobci složení jistoty na náklady řízení, pokud žalobce zjevně zneužívá právo nebo hrozí, že náklady neuhradí; jistotu nelze uložit žalobci osvobozenému od soudních poplatků.
+  - Umožňuje, aby žalovaného s jeho souhlasem zastupovala právnická osoba zaměřená na ochranu těchto práv nebo demokratických hodnot, a to prostřednictvím člena či zaměstnance s vysokoškolským právnickým vzděláním.
+  - Umožňuje soudu přiznat žalovanému v zamítavém rozsudku právo uveřejnit rozsudek na náklady žalobce a v jakémkoli řízení uložit pořádkovou pokutu za podání, které sleduje zjevné zneužití práva.
+  - Umožňuje osobám, proti nimž osoba ze země mimo EU vedla v cizině zneužívající řízení, domáhat se náhrady škody a nákladů u českého soudu.
+  - Ukládá účastníkovi, v jehož zájmu se písemnost doručuje do ciziny, zaplatit zálohu na náklady jejího překladu a doručení (za osvobozené účastníky platí stát) a stanoví, že lhůta k procesnímu úkonu začne běžet až po uplynutí lhůty k odmítnutí přijetí písemnosti.
+  - Podmiňuje odškodnění za trestní stíhání zastavené pro promlčení tím, že obviněný si vymůže pokračování trestního řízení, v němž soud vysloví vinu, ale neuloží trest, aby civilní soudy samy neposuzovaly vinu; zavádí také soudní poplatek 2 000 Kč za odvolání v řízeních o náhradu škody způsobené výkonem veřejné moci.
+  - Vláda očekává neutrální až spíše příznivý dopad na státní rozpočet díky úsporám na překladech, menšímu počtu žádostí o odškodnění a novému poplatku; počet zneužívajících žalob odhaduje v řádu jednotek ročně.
+  [odrážek 9]
+
+### volání (1 dok.): 29 s, vstup 2+1585+54876 tok., výstup 3148 tok., $0.502, model claude-opus-5-5
+
+**tisk 293/10 – Novela z. o podmín.provozu vozidel na pozemních komunikacích (vláda – Ivan Bednárik)**
+  - Vláda návrh zdůvodňuje tím, že dosavadní úprava neumožňuje vyřídit všechny úkony spojené s registrací vozidel bez návštěvy úřadu, a zároveň jím přizpůsobuje české právo unijním nařízením o nesilničních mobilních strojích a Euro 7.
+  - Umožňuje podávat žádosti a oznámení k registraci vozidel přes Portál dopravy Ministerstva dopravy, přikládat doklady jen jako elektronické kopie, platit poplatky bezhotovostně a převzít tabulky a osvědčení o registraci na výdejním místě za poplatek 100 Kč, přičemž převzetí na úřadě zůstává zachováno.
+  - Ruší povinnost odevzdávat úřadu staré tabulky a osvědčení o registraci (s výjimkou osvědčení z jiného státu EU), které má provozovatel místo toho zlikvidovat, nebo odevzdat, a za provoz vozidla se značkou, která mu není přidělena, zavádí pokutu až 50 000 Kč pro provozovatele i řidiče.
+  - Zavádí automatické vyřízení bezvadných portálových podání bez příloh bez účasti úředníka (kromě např. značek na přání a úkonů s emisním poplatkem), přičemž žádost s nesplněnou podmínkou, která se nedokládá přílohou, se považuje za nepodanou.
+  - Stanoví, že vozidla vedená policií jako odcizená se automaticky vyřadí z provozu, ekologicky zlikvidovaná vozidla se automaticky zapíší jako zaniklá a vozidla déle než 5 let bez technické prohlídky i bez povinného ručení se považují za vyřazená přímo ze zákona, což se podle vlády může týkat asi 800 000 vozidel.
+  - Umožňuje přenést i běžnou registrační značku na jiné vozidlo nebo ji rezervovat na 6 měsíců a v souvislosti s tím ruší nálepky s termínem technické prohlídky na zadní tabulce.
+  - Mění správní poplatky tak, že se platí již za přijetí žádosti, u registrace nezávisí na parametrech vozidla a u schvalování se dílčím způsobem zvyšují, a poplatky za podání přes portál převádí v plné výši do státního rozpočtu místo obcím.
+  - Zavádí kategorii vozidel U pro nesilniční mobilní stroje se schvalováním a dozorem nad trhem Ministerstvem dopravy a přestupky za porušení nařízení Euro 7, včetně montáže neschválených komponent a nedovolených zásahů do vozidel servisy.
+  - Dále mimo jiné umožňuje stanovit při schválení vozidla podmínky jeho provozu, svěřuje posuzování dovezených vozidel schválených mimo EU technickým zkušebnám, zavádí pokutu až 500 000 Kč za provoz zkušební stanice bez oprávnění, přenáší vydávání osvědčení pro přepravu nebezpečných věcí na stanice technické kontroly, zjednodušuje zkušební a manipulační provoz, upravuje náhradní vyznačení VIN a zveřejňování údajů a fotografií z prohlídek, žádá v žádosti o zápis dovezeného vozidla údaj z celního řízení a zkracuje zákaz činnosti kontrolních techniků po odnětí osvědčení z 5 na 2 roky.
+  - Ministerstvo dopravy odhaduje náklady na úpravu informačních systémů na 21 mil. Kč (registr vozidel) a 6 mil. Kč (portál) bez DPH, přesun zhruba 259 mil. Kč ročně z příjmů obcí do státního rozpočtu při úspoře desítek tisíc hodin práce úředníků a roční výpadek příjmů státního podniku CENDIS z nálepek ve výši 35 mil. Kč.
+  [odrážek 10]
+
+### volání (6 dok.): 36 s, vstup 2+0+36167 tok., výstup 4075 tok., $0.371, model claude-opus-5-5
+
+**SD 461/10 k tisku 94 (Vít Rakušan)**
+  - Přesouvá 100 mil. Kč z kapitoly Ministerstva zemědělství, konkrétně z dotace Státnímu zemědělskému intervenčnímu fondu v rámci podpory agrárního sektoru, do kapitoly Úřadu vlády na výdaje spojené s činností poradních orgánů vlády.
+  - Podle autorů mají peníze posílit Národní protidrogovou centrálu, protože vláda snížila rozpočet na protidrogovou politiku z 415 na 315 mil. Kč a drogový trh se podle nich vyvíjí nepříznivě.
+  - Peníze podle autorů mají pocházet z plánovaného programu na podporu zpracování zemědělských produktů za 250 mil. Kč, z něhož mají podle nich „profitovat hlavně velké agropodniky“.
+  souvislost: souvisí | důvod:  | autoři: ['Vít Rakušan', 'Barbora Urbanová']
+  [odrážek 3]
+
+**SD 2615/10 k tisku 216 (Milan Brázdil)**
+  - Zavádí do trestního zákoníku nový trestný čin násilí proti zdravotnickému nebo sociálnímu pracovníkovi při výkonu jeho povolání nebo kvůli němu, s trestem odnětí svobody až na čtyři roky.
+  - Vztahuje na tento čin přísnější tresty, které platí pro násilí proti úřední osobě: od šesti měsíců do šesti let při použití zbraně nebo ublížení na zdraví a až šestnáct let při způsobení smrti.
+  - Zdůvodňuje to tím, že napadení může přerušit poskytovanou pomoc, a chce, aby ochrana platila i při útoku po skončení práce jako odvetě za provedený úkon.
+  souvislost: souvisí | důvod:  | autoři: ['Milan Brázdil']
+  [odrážek 3]
+
+**SD 593/10 k tisku 11 (Benjamin Činčila)**
+  - Stanoví minimální měsíční vyměřovací základ pro pojistné OSVČ s hlavní samostatnou výdělečnou činností na 37,5 % průměrné mzdy, místo 35 % navrhovaných v tisku a 40 % platných od roku 2026.
+  - Podle autorů by snížení na 35 % nepřiměřeně zasáhlo do příjmů důchodového systému a oslabilo budoucí důchody OSVČ, a 37,5 % proto považují za kompromis mezi odpovědným hospodařením a nižšími odvody.
+  souvislost: souvisí | důvod:  | autoři: ['Marian Jurečka', 'Benjamin Činčila']
+  [odrážek 2]
+
+**SD 2320/10 k tisku 311 (Marian Jurečka)**
+  - Doplňuje do zákona o daních z příjmů vratný daňový bonus za umístění dítěte (školkovné): část slevy, kterou nelze uplatnit kvůli nízké nebo nulové dani, se rodiči vyplatí, a to společně se slevou nejvýše do výše minimální mzdy na dítě za rok.
+  - Podmiňuje bonus ročním příjmem ze zaměstnání nebo podnikání alespoň ve výši trojnásobku minimální mzdy, za rok 2026 tedy 67 200 Kč, a vyplácí ho jednou ročně v daňovém přiznání nebo ročním zúčtování.
+  - Umožňuje uplatnit slevu i bonus již za rok 2026 a předškolním zařízením ukládá oznámit údaje za tento rok do 28. února 2027 nebo do 30 dnů od účinnosti, podle toho, co nastane později.
+  - Podle autorů má návrh pomoci pracujícím rodičům na zkrácený úvazek, rodičům vracejícím se do práce a nízkopříjmovým samoživitelům, kterým nevratná sleva pomáhá málo nebo vůbec.
+  souvislost: souvisí | důvod:  | autoři: ['Marian Jurečka', 'Jiří Vojáček', 'Benjamin Činčila', 'Monika Brzesková', 'Václav Pláteník', 'Marek Výborný', 'Marie Kršková', 'Hayato Okamura']
+  [odrážek 4]
+
+**SD 2858/9 k tisku 488 (Jakub Michálek)**
+  - Vypouští z konsolidačního balíčku část třicátou pátou, která měnila zákon o zabezpečení prezidenta republiky po skončení funkce a zaváděla dynamický výpočet a valorizaci renty bývalých prezidentů.
+  - Podle autora nemá navýšení renty a náhrad bývalých prezidentů oporu v koaliční dohodě a v době úspor ho považuje za „nemravné“, „nespravedlivé a neodůvodnitelné“.
+  souvislost: souvisí | důvod:  | autoři: ['Jakub Michálek']
+  [odrážek 2]
+
+**SD 6891/9 k tisku 876 (Michal Kučera)**
+  - Zmírňuje podmínku pro status člena rodinného zemědělského hospodářství: místo toho, aby všichni společníci ve společnosti podle občanského zákoníku byli členy jedné rodiny, stačí, aby rodina tvořila více než polovinu společníků a měla většinu hlasů i podílu na majetku, zisku a ztrátě.
+  - Vyžaduje, aby zástupce společnosti byl vybrán z členů této rodiny a aby smlouva o společnosti předkládaná Státnímu zemědělskému intervenčnímu fondu určovala hlasy a podíly jednotlivých společníků.
+  - Podle autora je současný požadavek příliš přísný, například vůči bývalým švagrům po rozvodu nebo úmrtí či vůči druhovi a družce, a navržené podmínky lze snadno kontrolovat.
+  souvislost: souvisí | důvod:  | autoři: []
+  [odrážek 3]
+
+### volání (3 dok.): 19 s, vstup 2+1781+23875 tok., výstup 2011 tok., $0.232, model claude-opus-5-5
+
+**SD 1359/10 k tisku 67 (Libor Vondráček)**
+  - Vypouští z komplexního pozměňovacího návrhu ke stavebnímu zákonu větu, podle níž by se o plánovací smlouvě obce se stavebníkem a o záměru, který je jejím předmětem, smělo konat místní referendum pouze před uzavřením smlouvy.
+  - Zachovává tak občanům možnost vyvolat místní referendum o plánovací smlouvě i po jejím uzavření, pokud jsou splněny obecné podmínky zákona o místním referendu.
+  - Podle autora by omezení referenda jen na dobu před podpisem smlouvy představovalo „neúměrný zásah“ do práva občanů a oslabilo místní samosprávu a přímou demokracii, například když zastupitelstvo uzavře smlouvu bez dostatečné veřejné diskuse nebo když po podpisu vyjdou najevo nové skutečnosti.
+  souvislost: souvisí | důvod:  | autoři: ['Libor Vondráček']
+  [odrážek 3]
+
+**SD 1356/10 k tisku 67 (Zdeněk Hřib)**
+  - Zavádí v horním zákoně spodní hranici sazby úhrady z vydobytých nerostů ve výši 5 % referenční ceny, takže vláda bude moci sazby stanovit jen v rozmezí 5 až 10 %; pokud nařízení vlády stanoví sazbu nižší, platí přímo ze zákona 5 %.
+  - Mění rozdělení výnosu úhrady u stavebního kamene a štěrkopísků tak, že obci připadne 64 % místo dosavadních 40 % (dosud 50 % státní rozpočet a 10 % kraj).
+  - Stanoví, že pro úhradové období zahájené před účinností zákona se použijí dosavadní pravidla.
+  - Zdůvodňují to tím, že sazby jsou u řady nerostů výrazně nižší než 5 %, u některých kolem 1 až 2,5 %, a že obce nesou dopady těžby, jako je nákladní doprava, prašnost, hluk a zátěž místních komunikací.
+  souvislost: sporné | důvod: Mění horní zákon, který tisk také novelizuje, ale v oblasti výše úhrad z vydobytých nerostů a jejich rozdělení mezi stát, kraje a obce, zatímco tisk se týká územního plánování a povolování staveb. | autoři: ['Zdeněk Hřib', 'Olga Richterová', 'Ivan Bartoš', 'Veronika Kovářová']
+  [odrážek 4]
+
+**SD 1353/10 k tisku 67 (Karel Haas)**
+  - Doplňuje do stavebního zákona, že regulační plán se považuje za rozhodnutí v části věci v řízení o povolení záměru.
+  - Stanoví, že u záměru v území s regulačním plánem posuzuje stavební úřad záměr jen v rozsahu, který nebyl posouzen už při vydání regulačního plánu, včetně závazných stanovisek dotčených orgánů, vyjádření vlastníků sítí a námitek účastníků řízení.
+  - Podle autorů pořízení regulačního plánu dnes stavebníkovi ani okolí „nic podstatného nepřináší“; návrh se proto vrací k myšlence dřívějšího stavebního zákona, podle něhož mohl regulační plán nahradit územní rozhodnutí, aby se již vyřešené otázky neposuzovaly znovu.
+  souvislost: souvisí | důvod:  | autoři: ['Karel Haas', 'Jiří Havránek']
+  [odrážek 3]
+
+### CELKEM opus@medium: {'input_tokens': 16.0, 'output_tokens': 16101.0, 'cache_read_input_tokens': 9706.0, 'cache_creation_input_tokens': 206252.0, 'cost_usd': 1.974, 'sec': 149.691}
+```
