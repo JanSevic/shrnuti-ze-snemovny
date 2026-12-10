@@ -38,7 +38,7 @@ Proměnné prostředí (viz `pipeline/config.py`): `PSP_BASE`, `PSP_CACHE_DIR`, 
 `SUMMARY_MAX_CALLS`, `SUMMARY_MAX_MINUTES`, `SUMMARY_MIN_AGE_DAYS` (14), `SUMMARY_MIN_WORDS`, `SUMMARY_EFFORT`,
 `SUMMARY_EFFORT_HIGH`, `SUMMARY_FIVE_HOUR_MAX` (1.0), `SUMMARY_SEVEN_DAY_MAX` (1.0), `SUMMARY_WEEK_SHARE` (0.5),
 `SUMMARY_AGGRESSIVE_HOURS` (48), `NAVRHY_PERIODS` (9,10), `NAVRHY_FETCH_MINUTES` (60), `NAVRHY_MODEL` (opus),
-`NAVRHY_EFFORT` (high), `NAVRHY_MAX_SLOV` (55000), `SITE_SIZE_LIMIT_MB`, `PSP_FETCH_BUDGET_MINUTES` (180),
+`NAVRHY_EFFORT` (high), `NAVRHY_MAX_SLOV` (55000), `NAVRHY_USNESENI_MAX_SLOV` (40000), `SITE_SIZE_LIMIT_MB`, `PSP_FETCH_BUDGET_MINUTES` (180),
 `PSP_FETCH_WORKERS` (2), `PSP_ZIP_RECHECK_DAYS` (60), `PSP_PAGE_RECHECK_DAYS` (14), `PSP_MIN_REFETCH_DAYS` (7), `PSP_REFRESH_WEEKDAY` (6 = neděle),
 `PSP_CONNECT_TIMEOUT` (20), `PSP_MAX_DELAY` (30), `PSP_BACKOFF_RECOVER` (20),
 `PSP_OUTAGE_FAILS` (8), `PSP_OUTAGE_PROBE_MINUTES` (10).
@@ -57,7 +57,7 @@ pipeline/
   dokumenty.py   text a metadata DOCX/PDF/DOC, upozornění na organizaci mimo Sněmovnu
   photos.py      fotky poslanců z psp.cz (jen jednou, beze změny, se zdrojem „Foto: Kancelář PS“)
   summarize.py   shrnutí osoba × bod přes `claude -p`, úložiště state/summaries.jsonl.gz; řídí společný běh
-  navrhy_shrnuti.py  shrnutí návrhů zákonů a PN (Opus), úložiště state/navrhy-summaries.jsonl.gz
+  navrhy_shrnuti.py  shrnutí všech návrhů zákonů a PN (Opus), úložiště state/navrhy-summaries.jsonl.gz
   claude.py      volání CLI (stream-json), hlídání limitu předplatného (state/limit.json), společná fronta
   __main__.py    CLI
 scripts/build-search.mjs   Pagefind index z state/work/search-*.jsonl.gz
@@ -77,4 +77,5 @@ tests/                      pytest + fake_psp.py (napodobenina struktury psp.cz)
 - Shrnutí se cachují podle hashe textu + `SUMMARY_PROMPT_VERSION` (návrhy `NAVRHY_PROMPT_VERSION`);
   změna promptu = zvýšit verzi (pak se vše shrne znovu – to stojí limit předplatného, nejdřív se zeptej).
 - Noční běh čerpá limit předplatného podle `rate_limit_event` (viz `pipeline/claude.py`): projevy
-  i návrhy od nejnovějších, při stejném datu 50 : 50; `SUMMARY_MAX_CALLS` je jen pojistka.
+  i návrhy od nejnovějších, při stejném datu 50 : 50 podle skutečné spotřeby limitu (ne ceny API);
+  `SUMMARY_MAX_CALLS` je jen pojistka.

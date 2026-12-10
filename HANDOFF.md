@@ -299,20 +299,29 @@ web běží, noční běh funguje. Aktuální stav:
   `pipeline/navrhy.py` (data), `dokumenty.py` (text a metadata souborů), `navrhy_shrnuti.py`
   (prompty v4 z `scripts/probe_shrnuti.py`, PN dostávají celý text tisku), `claude.py` (volání
   CLI se `stream-json`, limit, společná fronta), záložka „Návrhy“ na stránce osoby (`web/app.js`).
-  Technické volby (návrhy, autor je zatím nepotvrdil): datum PN ze stránky `ppn.sqw?id=&o=`
-  (jedna stránka na osobu místo stránky na každý PN; záloha `sd.sqw`, pak datum nejbližšího
-  staršího PN); shrnují se jen návrhy osob, které mají stránku na webu (návrhy Senátu a krajů
-  bez předkladatele-osoby jen jako kontext pro PN); upozornění na organizaci se u vládních
-  návrhů nezobrazuje (ministerstvo je tam očekávané) a hodnotí se jen úřady a firmy (ne kluby
-  a strany); „přednesen ve 2. čtení“ se ukazuje jen kladně (číslo SD v souhrnném tisku);
-  stahování návrhů má vlastní rozpočet 60 min za noc a soubory se po převodu na text mažou
-  z cache (zůstane text a metadata); remíza 50 : 50 se měří cenou v přepočtu na API;
-  odrážky se kontrolují v kódu a při porušení se návrh jednou shrne znovu.
-  Stav: `state/navrhy-summaries.jsonl.gz` a `state/limit.json` v GitHub Release `state`.
-  Otevřené: (1) PN často mění komplexní pozměňovací návrh / usnesení výboru – ta jsou
-  v `tisky_za` (id_druh 8) se soubory `tiskt.sqw?CT1=<cislo_za>`; zeptat se autora, zda je
-  přidat do kontextu PN. (2) Repozitářová proměnná `SUMMARY_MAX_CALLS` (autor ji zvýšil) by
-  teď omezovala nové čerpání podle limitu – zvýšit nebo smazat (výchozí pojistka 1000).
+  Datum PN ze stránky `ppn.sqw?id=&o=` (jedna stránka na osobu místo stránky na každý PN;
+  záloha `sd.sqw`, pak datum nejbližšího staršího PN); odrážky se kontrolují v kódu a při
+  porušení se návrh jednou shrne znovu. Stav: `state/navrhy-summaries.jsonl.gz` a
+  `state/limit.json` v GitHub Release `state`.
+  **Rozhodnutí autora 10. 12. (odpověď na technické volby):** shrnují se **všechny návrhy
+  zákonů** 9. a 10. období (i Senát, kraje, vláda); hlavní je samostatná sekce webu
+  „Návrhy zákonů“ s přehledem všeho (záložka období `#/<obd>/zakony`, data
+  `data/<obd>/zakony.json` + `zsum.json`), přiřazení osobám je navíc. U vládních návrhů se na
+  organizaci upozorňuje, jen když to není ministerstvo. „Přednesen ve 2. čtení“ jen kladně –
+  souhlas. Stahování 60 min za noc – souhlas; soubory se po převodu mažou – souhlas.
+  Remíza 50 : 50 se měří **skutečnou spotřebou limitu** z `rate_limit_event` (přírůstky
+  `five_hour.utilization`), ne cenou API. Do kontextu PN přidat **usnesení výborů**
+  (komplexní pozměňovací návrh; `tisky_za` id_druh 8, strop `NAVRHY_USNESENI_MAX_SLOV`
+  40 000 slov, verze promptu n2). U státního rozpočtu doplnit důvodovou zprávu ze
+  samostatných příloh. Proměnnou repozitáře `SUMMARY_MAX_CALLS` smazat (workflow ji už
+  nečte; smazání musí udělat autor v nastavení repozitáře – proxy cloudového prostředí
+  zápis do nastavení Actions nepovoluje). Starou větev `claude/gracious-meitner-3o0ef3`
+  smazat (totéž – musí autor). **Do main nic, dokud to nebude důkladně otestované,
+  odladěné a autorem schválené.**
+  Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
+  rozsahu jinde nejsou (Hlídač státu, e-Sbírka/e-Legislativa, ODok KPL, Senát ani zrcadla na
+  GitHubu je nenabízejí; e-Legislativa/ODok jen část vládních návrhů před podáním). Doporučení:
+  zůstat u psp.cz a každý soubor stahovat jen jednou do trvalého úložiště.
   *Zkouška na skutečných datech 10. 12.* (`scripts/probe_navrhy.py`, 10. obd., odpoledne, psp.cz
   většinu času neodpovídal): za 72 min stažen text 55 tisků (DOCX), PN zatím žádný (stahují se
   až po tiscích; cache se mezi nocemi zachovává, takže se postupně doplní). Odrážky 3/6/8/10:

@@ -11,7 +11,9 @@ souvislosti. Při porušení se návrh jednou nechá shrnout znovu s upozorněn�
 výsledek přijme (nedoslovné citace se převedou na parafrázi).
 
 Shrnutí se ukládají do state/navrhy-summaries.jsonl.gz podle hashe vstupu a verze promptu
-(config.NAVRHY_PROMPT_VERSION). Na web jdou do dist/data/<obd>/nsum/<osoba>.json.
+(config.NAVRHY_PROMPT_VERSION). Na web jdou do dist/data/<obd>/zsum.json (všechny návrhy zákonů
+období) a dist/data/<obd>/nsum/<osoba>.json (návrhy a PN osoby). PN dostávají jako kontext i usnesení
+výborů k tisku (často komplexní pozměňovací návrh).
 """
 
 from __future__ import annotations
