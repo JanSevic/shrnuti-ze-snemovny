@@ -326,6 +326,17 @@ web běží, noční běh funguje. Aktuální stav:
   Důvodová zpráva pod nadpisem „Odůvodnění“ (100/10) nebo jen „Obecná část“ (193/10) – doplněno.
   Úlohy: 188 zákonů + 216 dávek PN; odrážky 3/6/8/10: 60/46/48/34. Texty nad strop 55 000 slov
   (zkráceny): 64/10 (319 tis.), 144/10 (220 tis.), 63, 67, 189, 300, 367, 69.
+  *Doplnění autora 10. 12. (2):* PN se po novém usnesení výboru **shrnou znovu** (hash PN zahrnuje
+  kontext tisku včetně usnesení); u vládních návrhů se nehlásí ani Úřad vlády. Dlouhé tisky
+  (`scripts/probe_dlouhe.py`): 64/10 (doprovodný zákon k zákonu o účetnictví, přes 110 částí
+  měnících jiné zákony) 319 tis. slov = paragrafové znění 91 tis. + obecná část DZ 26 tis. +
+  zvláštní část 202 tis.; 144/10 (cizinecký zákon) 221 tis. (105 + 15 + 101); 63/10 (zákon
+  o účetnictví) 138 tis.; 67/10 (stavební zákon, poslanci) 119 tis. Strop 55 000 slov by u nich
+  zahodil zvláštní část a velkou část paragrafového znění – autor to považuje za velkou chybu,
+  řešení čeká na rozhodnutí. Státní rozpočet: vlastní důvodová zpráva (t0324i0) má jen ~1 000
+  slov; skutečné zdůvodnění čísel je ve svazku B „Zpráva k návrhu zákona o státním rozpočtu“
+  (t0324l0, 28 tis. slov: priority, příjmy, výdaje, komentáře ke kapitolám, vztahy k EU, tabulky)
+  a A „Makroekonomický rámec, fiskální politika a výdajový rámec“ (t0324k0, 8 tis.).
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
   rozsahu jinde nejsou (Hlídač státu, e-Sbírka/e-Legislativa, ODok KPL, Senát ani zrcadla na
   GitHubu je nenabízejí; e-Legislativa/ODok jen část vládních návrhů před podáním). Doporučení:
