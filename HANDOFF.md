@@ -318,6 +318,14 @@ web běží, noční běh funguje. Aktuální stav:
   zápis do nastavení Actions nepovoluje). Starou větev `claude/gracious-meitner-3o0ef3`
   smazat (totéž – musí autor). **Do main nic, dokud to nebude důkladně otestované,
   odladěné a autorem schválené.**
+  *Zkouška 10. 12. večer* (`probe_navrhy.py 10 80`, kód po rozhodnutích autora): psp.cz večer
+  odpovídal rychle – za 26 min staženo vše (1 996 souborů): 188 návrhů zákonů (90 vládních,
+  98 ostatních) s textem u všech, 1 139 z 1 140 PN s textem i datem, usnesení výborů u 56 tisků
+  (108 usnesení, nejvíc 12 948 slov u 77/10), 501 PN „přednesen“. Státní rozpočet má v číselníku
+  druh 3 (dřív se vůbec nepočítal mezi zákony); důvodová zpráva z přílohy nalezena u 324, 94 a 17.
+  Důvodová zpráva pod nadpisem „Odůvodnění“ (100/10) nebo jen „Obecná část“ (193/10) – doplněno.
+  Úlohy: 188 zákonů + 216 dávek PN; odrážky 3/6/8/10: 60/46/48/34. Texty nad strop 55 000 slov
+  (zkráceny): 64/10 (319 tis.), 144/10 (220 tis.), 63, 67, 189, 300, 367, 69.
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
   rozsahu jinde nejsou (Hlídač státu, e-Sbírka/e-Legislativa, ODok KPL, Senát ani zrcadla na
   GitHubu je nenabízejí; e-Legislativa/ODok jen část vládních návrhů před podáním). Doporučení:
