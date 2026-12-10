@@ -90,8 +90,9 @@ NAVRHY_PERIODS = {int(x) for x in os.environ.get("NAVRHY_PERIODS", "9,10").split
 NAVRHY_FETCH_MINUTES = float(os.environ.get("NAVRHY_FETCH_MINUTES", "60"))
 NAVRHY_MODEL = os.environ.get("NAVRHY_MODEL", "opus")
 NAVRHY_EFFORT = os.environ.get("NAVRHY_EFFORT", "high")
-NAVRHY_PROMPT_VERSION = "n1"
+NAVRHY_PROMPT_VERSION = "n2"  # n2: usnesení výborů v kontextu PN (zatím nic neshrnuto)
 NAVRHY_MAX_SLOV = int(os.environ.get("NAVRHY_MAX_SLOV", "55000"))  # strop celého návrhu (pojistka)
+NAVRHY_USNESENI_MAX_SLOV = int(os.environ.get("NAVRHY_USNESENI_MAX_SLOV", "40000"))  # usnesení výborů v kontextu PN
 NAVRHY_PN_DAVKA_SLOV = int(os.environ.get("NAVRHY_PN_DAVKA_SLOV", "12000"))  # text PN v jedné dávce
 NAVRHY_PN_DAVKA_POCET = int(os.environ.get("NAVRHY_PN_DAVKA_POCET", "8"))
 

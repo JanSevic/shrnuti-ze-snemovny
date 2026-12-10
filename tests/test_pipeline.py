@@ -72,8 +72,9 @@ def built(tmp_path_factory):
     fake = bindir / "claude"
     fake.write_text(
         "#!/usr/bin/env python3\n"
-        "import sys, json, re\n"
+        "import sys, json, re, os\n"
         "prompt = sys.stdin.read()\n"
+        "open(os.environ['FAKE_CLAUDE_LOG'], 'a').write(prompt + '\\n=====\\n')\n"
         "ids = re.findall(r'<skupina id=\"(g\\d+)\"', prompt)\n"
         "res = {i: ['Shrnutí bodu ' + i + '.', 'Druhá odrážka.'] for i in ids}\n"
         "for i, n in re.findall(r'<navrh id=\"(t\\d+)\"[^>]*pocet_odrazek=\"(\\d+)\"', prompt):\n"
@@ -97,6 +98,7 @@ def built(tmp_path_factory):
         PSP_REQUEST_DELAY="0",
         CLAUDE_CODE_OAUTH_TOKEN="test",
         SUMMARY_MIN_WORDS="10",
+        FAKE_CLAUDE_LOG=str(tmp / "prompts.txt"),
         PATH=f"{bindir}:{env['PATH']}",
         NO_PROXY="127.0.0.1,localhost",
         no_proxy="127.0.0.1,localhost",
@@ -230,7 +232,12 @@ def test_navrhy_data(built):
     assert p2["datum"] == "2023-10-02" and p2["prednesen"] is None  # datum ze stránky SD (záloha)
     assert {m[0] for m in p2["mimo"]} == {"Organizace", "Autor"}
     ministr = load(dist / "data" / "9" / "n" / "200.json")
-    assert ministr["zakony"][0]["vladni"] and ministr["zakony"][0]["mimo"] == []  # u vládních se nezvýrazňuje
+    assert ministr["zakony"][0]["vladni"] and ministr["zakony"][0]["mimo"] == []  # ministerstvo se u vládních nehlásí
+    # přehled všech návrhů zákonů období (i Senát bez osoby na webu)
+    zakony = load(dist / "data" / "9" / "zakony.json")
+    assert [z["id"] for z in zakony] == ["t11", "t10", "t12"]
+    assert zakony[1]["pn"] == 1 and zakony[1]["predkladatele"][0] == {"id": 101, "name": "Jan Novák"}
+    assert load(dist / "data" / "periods.json")["periods"][1]["n_zakony"] == 3
     assert load(dist / "data" / "9" / "o" / "101.json")["navrhy"] == {"zakony": 1, "pn": 1}
     assert not (dist / "data" / "9" / "n" / "103.json").exists()
     assert (state / "work" / "navrhy.json.gz").exists()
@@ -244,8 +251,13 @@ def test_navrhy_summaries(built):
     s2 = load(dist / "data" / "9" / "nsum" / "102.json")
     assert s2["sd502"]["souvislost"] == "nesouvisí" and s2["sd502"]["duvod"].startswith("Návrh zavádí")
     assert load(dist / "data" / "9" / "nsum" / "200.json")["t11"]["s"] == "ok"
+    zsum = load(dist / "data" / "9" / "zsum.json")
+    assert zsum["t10"]["s"] == "ok" and zsum["t12"] == {"s": "notext"}  # Senát: tisk bez souboru
     status = load(dist / "data" / "summary-status.json")
-    assert status["navrhy"] == {"zakony_ok": 2, "pn_ok": 2}
+    assert status["navrhy"] == {"zakony_ok": 2, "zakony_notext": 1, "pn_ok": 2}
+    prompts = (dist.parent / "prompts.txt").read_text("utf-8")
+    pn_prompt = next(p for p in prompts.split("=====") if '<pn id="501"' in p)
+    assert "<usneseni_vyboru" in pn_prompt and "140 km/h" in pn_prompt  # usnesení výboru jako kontext PN
     beh = status["posledni_beh"]
     assert beh["limit"]["pet_hodin"] == 0.1 and beh["fronty"]["navrhy"]["nova"] == 4
     assert (state / "navrhy-summaries.jsonl.gz").exists() and (state / "limit.json").exists()

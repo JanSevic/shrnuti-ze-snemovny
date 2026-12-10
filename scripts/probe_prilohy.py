@@ -16,11 +16,12 @@ logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(m
 config.CACHE_DIR = Path(tempfile.mkdtemp())
 periods = {int(x) for x in sys.argv[1:]} or {9, 10}
 tisky, _ = navrhy.load_tables(opendata.download_opendata("tisky.zip"), None, periods)
-rozpocty = sorted((k for k, t in tisky.items() if t.zakon and re.search(r"(?i)o státním rozpočtu", t.uplny_nazev or t.nazev)),
+rozpocty = sorted((k for k, t in tisky.items() if t.zakon and re.search(r"(?i)o\s+státním\s+rozpočtu", t.uplny_nazev or t.nazev)),
                   reverse=True)
 print("tisky o státním rozpočtu:", [(k, tisky[k].nazev) for k in rozpocty])
+rozpocty = [k for k in rozpocty if not re.search(r"(?i)novel|mění", tisky[k].nazev + tisky[k].uplny_nazev)] or rozpocty
 st = navrhy.Stahovani(40)
-for obd, ct in rozpocty[:3]:
+for obd, ct in rozpocty[:4]:
     print(f"\n===== tisk {ct}/{obd}: {tisky[(obd, ct)].nazev}")
     html = st.page(navrhy.tisk_url(obd, ct), config.CACHE_DIR / f"t{obd}-{ct}.html")
     files = navrhy.parse_tisk_page(html or "", navrhy.tisk_url(obd, ct))

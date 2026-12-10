@@ -63,6 +63,7 @@ def je_zakon(druh: int | None, nazev: str | None) -> bool:
 
 
 ZA_SOUHRNNY = 10  # tisky_za.id_druh: souhrnný tisk „Pozměňovací a jiné návrhy“
+ZA_USNESENI = 8  # tisky_za.id_druh: usnesení výboru (často s komplexním pozměňovacím návrhem)
 
 
 def org_obdobi(obd: int) -> int:
@@ -86,6 +87,7 @@ class Tisk:
     navrhovatel: str
     predkladatele: list[int] = field(default_factory=list)
     souhrnne: list[int] = field(default_factory=list)  # cislo_za souhrnných tisků PN
+    usneseni: list[tuple[int, str]] = field(default_factory=list)  # (cislo_za, název) usnesení výborů
     zakon: bool = True  # návrh zákona (ne jen tisk, ke kterému je PN)
 
 
@@ -113,7 +115,7 @@ def load_tables(tisky_zip: Path, sd_zip: Path | None, periods: set[int]) -> tupl
         t = Tisk(
             obd=obd, ct=ct, id_tisk=tid, vladni=druh == DRUH_VLADNI, nazev=r["nazev_tisku"] or "",
             uplny_nazev=r["uplny_nazev_tisku"] or "", predlozeno=d.isoformat() if d else "",
-            navrhovatel=r["navrhovatel"] or "", zakon=je_zakon(druh, r["uplny_nazev_tisku"] or r["nazev_tisku"]),
+            navrhovatel=r["navrhovatel"] or "", zakon=je_zakon(druh, f'{r["uplny_nazev_tisku"] or ""} {r["nazev_tisku"] or ""}'),
         )
         if to_int(r["id_osoba"]):
             t.predkladatele = [to_int(r["id_osoba"])]
@@ -128,8 +130,13 @@ def load_tables(tisky_zip: Path, sd_zip: Path | None, periods: set[int]) -> tupl
         by_id[tid].predkladatele = list(dict.fromkeys(oid for _, oid in sorted(lst)))
     for r in read_from_zip(tisky_zip, r"^tisky_za\.unl$", COLS["tisky_za"]):
         t = by_id.get(to_int(r["id_tisk"]))
-        if t and to_int(r["id_druh"]) == ZA_SOUHRNNY and to_int(r["cislo_za"]):
-            t.souhrnne.append(to_int(r["cislo_za"]))
+        za = to_int(r["cislo_za"])
+        if not t or not za:
+            continue
+        if to_int(r["id_druh"]) == ZA_SOUHRNNY:
+            t.souhrnne.append(za)
+        elif to_int(r["id_druh"]) == ZA_USNESENI:
+            t.usneseni.append((za, r["uplny_nazev_tisku_za"] or r["nazev_tisku_za"] or ""))
     pns: dict[tuple[int, int], PN] = {}
     if sd_zip:
         for r in read_from_zip(sd_zip, r"^sd_dokument\.unl$", COLS["sd_dokument"]):
@@ -335,15 +342,16 @@ def _people_on_site(dist: Path, obd: int) -> set[int]:
     return {x["id"] for x in json.loads(p.read_text("utf-8"))}
 
 
-def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | None = None) -> None:
+def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | None = None) -> dict[int, int]:
+    """Stáhne a připraví návrhy; vrací počet návrhů zákonů podle období (pro periods.json)."""
     periods = set(periods or config.NAVRHY_PERIODS) & set(config.NAVRHY_PERIODS)
     if not periods:
-        return
+        return {}
     tisky_zip = opendata.download_opendata("tisky.zip", required=False)
     sd_zip = opendata.download_opendata("sd.zip", required=False)
     if not tisky_zip:
         log.warning("Návrhy: tisky.zip není k dispozici – přeskakuji")
-        return
+        return {}
     tisky, pns = load_tables(tisky_zip, sd_zip, periods)
     st = Stahovani(config.NAVRHY_FETCH_MINUTES)
     workers = max(1, config.FETCH_WORKERS)
@@ -353,9 +361,16 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
     need = {k for k, t in tisky.items() if t.zakon} | {(p.obd, p.ct) for p in pns.values() if (p.obd, p.ct) in tisky}
     tisk_order = sorted(need, key=lambda k: (tisky[k].predlozeno, k[1]), reverse=True)
 
+    s_pn = {(p.obd, p.ct) for p in pns.values()}
+
     def load_tisk(key):
         obd, ct = key
         t = tisky[key]
+
+        def za_file(za):
+            d2 = cache_dir(obd) / f"tisk-{ct}-{za}.html"
+            h2 = st.page(tisk_url(obd, ct, za), d2)
+            return pick_file(parse_tisk_page(h2, tisk_url(obd, ct, za)), main_file_pattern(ct, za)) if h2 else None
         dest = cache_dir(obd) / f"tisk-{ct}-0.html"
         html = st.page(tisk_url(obd, ct), dest)
         f = pick_file(parse_tisk_page(html, tisk_url(obd, ct)), main_file_pattern(ct)) if html else None
@@ -365,22 +380,27 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
         info = file_info(st, obd, f)
         prednesene: dict[int, str] = {}
         for za in t.souhrnne:
-            d2 = cache_dir(obd) / f"tisk-{ct}-{za}.html"
-            h2 = st.page(tisk_url(obd, ct, za), d2)
-            f2 = pick_file(parse_tisk_page(h2, tisk_url(obd, ct, za)), main_file_pattern(ct, za)) if h2 else None
-            i2 = file_info(st, obd, f2)
+            i2 = file_info(st, obd, za_file(za))
             for n in sd_numbers((i2 or {}).get("text") or ""):
                 prednesene.setdefault(n, f"{ct}/{za}")
-        return key, info, prednesene
+        usneseni = []
+        if key in s_pn:  # usnesení výborů jako kontext pro PN (autor 10. 12. 2026)
+            for za, nazev in sorted(t.usneseni):
+                i3 = file_info(st, obd, za_file(za))
+                if i3 and i3.get("text"):
+                    usneseni.append({"cislo": f"{ct}/{za}", "nazev": nazev, "text": i3["text"]})
+        return key, info, prednesene, usneseni
 
     tisk_files: dict[tuple[int, int], dict | None] = {}
+    tisk_usneseni: dict[tuple[int, int], list] = {}
     prednes: dict[tuple[int, int], str] = {}
     with ThreadPoolExecutor(workers) as ex:
         for res in ex.map(_safe(load_tisk), tisk_order):
             if res is None:
                 continue
-            (obd, ct), info, pred = res
+            (obd, ct), info, pred, usn = res
             tisk_files[(obd, ct)] = info
+            tisk_usneseni[(obd, ct)] = usn
             for n, za in pred.items():
                 prednes[(obd, n)] = za
 
@@ -438,6 +458,10 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
     # 4) výstupy
     work_rows = {"tisky": [], "pn": []}
     per_person: dict[tuple[int, int], dict] = defaultdict(lambda: {"zakony": [], "pn": []})
+    zakony: dict[int, list] = {obd: [] for obd in periods}  # přehled všech návrhů zákonů období
+    n_pn = defaultdict(int)
+    for p in pns.values():
+        n_pn[(p.obd, p.ct)] += 1
     names = {oid: opendata.person_name(o) for oid, o in people.osoby.items()}
     for key in tisk_order:
         t, f = tisky[key], tisk_files.get(key)
@@ -446,21 +470,25 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
             "id": f"{t.obd}-t{t.ct}", "obd": t.obd, "ct": t.ct, "vladni": t.vladni, "zakon": t.zakon,
             "nazev": t.nazev, "uplny_nazev": t.uplny_nazev, "predlozeno": t.predlozeno,
             "navrhovatel": t.navrhovatel, "predkladatele": [names.get(o, str(o)) for o in t.predkladatele],
-            "soubor": (f or {}).get("nazev"), "text": (f or {}).get("text"), "shrnout": bool(shown), "osoby": shown,
+            "soubor": (f or {}).get("nazev"), "text": (f or {}).get("text"),
+            "shrnout": t.zakon,  # shrnují se všechny návrhy zákonů (autor 10. 12. 2026), PN-tisky jen jako kontext
+            "osoby": shown, "usneseni": tisk_usneseni.get(key) or [],
         }
         work_rows["tisky"].append(rec)
-        if not shown:
+        if not t.zakon:
             continue
         meta = (f or {}).get("meta") or []
         web = {
             "id": f"t{t.ct}", "ct": t.ct, "nazev": t.nazev, "uplny_nazev": t.uplny_nazev, "vladni": t.vladni,
             "predlozeno": t.predlozeno, "navrhovatel": t.navrhovatel,
-            "predkladatele": [{"id": o, "name": names.get(o, str(o))} for o in t.predkladatele],
+            "predkladatele": [{"id": o, "name": names.get(o, str(o))} if o in on_site[t.obd] else {"name": names.get(o, str(o))}
+                              for o in t.predkladatele],
             "url": historie_url(t.obd, t.ct), "tisk_url": tisk_url(t.obd, t.ct),
             "soubor": (f or {}).get("nazev"), "soubor_url": (f or {}).get("url"),
             "meta": meta, "mimo": dokumenty.mimo_snemovnu(meta, t.vladni),
-            "text": bool((f or {}).get("text")),
+            "text": bool((f or {}).get("text")), "pn": n_pn.get(key, 0),
         }
+        zakony[t.obd].append(web)
         for o in shown:
             per_person[(t.obd, o)]["zakony"].append(web)
     for key in sorted(pns, key=lambda k: -k[1]):
@@ -490,6 +518,8 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
             for old in d.glob("*.json"):
                 if (obd, int(old.stem)) not in per_person:
                     old.unlink()
+    for obd, lst in zakony.items():
+        write_json(dist / "data" / str(obd) / "zakony.json", lst)
     for (obd, osoba), data in per_person.items():
         data["zakony"].sort(key=lambda x: (x["predlozeno"], x["ct"]), reverse=True)
         data["pn"].sort(key=lambda x: (x["datum"], x["cislo"]), reverse=True)
@@ -510,3 +540,4 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
         len(work_rows["tisky"]), n_text_t, len(work_rows["pn"]), n_text_p, len(per_person), s,
         " – rozpočet vyčerpán, zbytek příště" if st.over() else "",
     )
+    return {obd: len(lst) for obd, lst in zakony.items()}

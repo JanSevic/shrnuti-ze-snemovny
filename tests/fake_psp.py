@@ -101,10 +101,11 @@ def build_navrhy(root: Path, od: Path) -> None:
         [9011, 1, 1, 11, 0, 1, None, 173, 200, "Vláda", "Vl.n.z. o mýtu", "1.6.2023", "1.6.2023", None, None,
          "Vládní návrh zákona o mýtném"],
         [9012, 2, 1, 12, 0, 3, None, 173, None, "Senát", "N.z. o senátních věcech", "1.1.2023", "1.1.2023", None,
-         None, "Návrh Senátu"],
+         None, "Senátní návrh zákona o senátních věcech"],
     ]
     predkl = [[9010, 101, 1, 0], [9010, 102, 2, 0], [9011, 200, 1, 0]]
-    tisky_za = [[9010, 3, 99001, 10, "Pozměňovací a jiné návrhy k tisku 10/0", "", "2023-09-01 10:00"]]
+    tisky_za = [[9010, 3, 99001, 10, "Pozměňovací a jiné návrhy k tisku 10/0", "", "2023-09-01 10:00"],
+                [9010, 2, 99002, 8, "Usnesení HV", "Usnesení hospodářského výboru k tisku 10/0", "2023-08-01 10:00"]]
     (od / "tisky.zip").write_bytes(zip_bytes({
         "tisky.unl": unl(tisky), "predkladatel.unl": unl(predkl), "tisky_za.unl": unl(tisky_za),
     }))
@@ -137,6 +138,9 @@ def build_navrhy(root: Path, od: Path) -> None:
                      "Obecná část", "Vláda chce vybrat víc peněz.", "Zvláštní část", "K § 1: Platí všichni."],
                     company="Ministerstvo dopravy"))
     sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=12&CT1=0", page("<p>Bez souborů</p>"))
+    sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=10&CT1=2", page(file_link(7004, "t001002.docx")))
+    orig(7004, docx(["Usnesení hospodářského výboru", "Komplexní pozměňovací návrh",
+                     "V § 5 se rychlost 130 km/h nahrazuje rychlostí 140 km/h."]))
     sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=10&CT1=3", page(file_link(7003, "t001003.docx")))
     orig(7003, docx(["Pozměňovací a jiné návrhy", "C.1. Poslanec Jan Novák", "SD 501", "Text návrhu."]))
     # seznam PN osoby 101; osoba 102 seznam nemá (404) → záloha přes stránku SD

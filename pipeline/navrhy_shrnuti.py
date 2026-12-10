@@ -107,7 +107,11 @@ souvisí s projednávaným návrhem.
 
 Dostaneš nejdřív projednávaný návrh zákona ve značce <tisk ...> (číslo, název, druh,
 předkladatelé) s jeho celým textem: paragrafové znění, obecná a zvláštní část důvodové
-zprávy. Za ním následuje jeden nebo více pozměňovacích návrhů k tomuto tisku ve značkách
+zprávy. Pokud výbory tisk projednaly, následují jejich usnesení ve značkách <usneseni_vyboru>
+(často obsahují komplexní pozměňovací návrh, tedy nové znění celého tisku, nebo jednotlivé
+změny doporučené výborem); pozměňovací návrh může měnit i toto znění a čísla bodů nebo
+ustanovení se pak mohou vztahovat k němu. Za tím následuje jeden nebo více pozměňovacích
+návrhů k tomuto tisku ve značkách
 <pn ...> s atributy: číslo dokumentu, autor podle evidence Sněmovny. Každý <pn> obsahuje
 <text>: text pozměňovacího návrhu (záhlaví, znění změn, obvykle odůvodnění) a seznam
 zákonů, jejichž platné znění autor přiložil.
@@ -119,7 +123,7 @@ SHRNUTÍ
   např. „Snižuje…“, „Vypouští…“, „Přesouvá…“, „Doplňuje…“.
 - Nejdřív co návrh věcně mění, srozumitelně a konkrétně (částky, lhůty, procenta, koho se
   to týká). Formulace typu „v § 5 se slova … nahrazují …“ převeď do běžné řeči; k tomu
-  použij paragrafové znění tisku. Uveď také, který zákon nebo oblast návrh mění, pokud to
+  použij paragrafové znění tisku, případně usnesení výboru. Uveď také, který zákon nebo oblast návrh mění, pokud to
   není zřejmé z tisku.
 - U rozpočtových návrhů uveď, odkud a kam se peníze přesouvají a kolik.
 - Poslední odrážka: zdůvodnění autora, připsané autorovi („Podle autora…“, „Zdůvodňuje to
@@ -233,6 +237,22 @@ def tisk_parts(t: dict) -> tuple[dict, str, int] | None:
     if zv:
         body += "<duvodova_zprava_zvlastni_cast>\n" + "\n".join(zv) + "\n</duvodova_zprava_zvlastni_cast>\n"
     return attrs, body, pocet_odrazek(ow + zw)
+
+
+def usneseni_context(usneseni: list[dict]) -> str:
+    """Usnesení výborů k tisku (od nejnovějších, dokud nepřekročí NAVRHY_USNESENI_MAX_SLOV)."""
+    out, left = [], config.NAVRHY_USNESENI_MAX_SLOV
+    for u in sorted(usneseni, key=lambda u: int(u["cislo"].split("/")[-1]), reverse=True):
+        if left <= 0:
+            break
+        ls = u["text"].split("\n")
+        n = sum(wc(x) for x in ls)
+        if n > left:
+            ls = _zkrat(ls, left)
+        left -= n
+        out.append(f'<usneseni_vyboru {_attrs({"tisk": u["cislo"], "nazev": u["nazev"]})}>\n' + "\n".join(ls)
+                   + "\n</usneseni_vyboru>\n")
+    return "".join(reversed(out))
 
 
 PLATNE_RE = re.compile(r"(?i)^platné\s+znění")
@@ -369,7 +389,7 @@ class NavrhyFronta:
             return f"<tisk {_attrs(attrs)}>\n(text tisku není k dispozici)\n</tisk>\n"
         attrs, body, _ = p
         attrs = {k: v for k, v in attrs.items() if k != "id"}
-        return f"<tisk {_attrs(attrs)}>\n{body}</tisk>\n"
+        return f"<tisk {_attrs(attrs)}>\n{body}</tisk>\n" + usneseni_context(t.get("usneseni") or [])
 
     def _jobs(self) -> list[dict]:
         jobs = []
@@ -582,11 +602,14 @@ class NavrhyFronta:
             return e
         return {"s": "pending" if has_text else "notext"}
 
+    def _zakon_entry(self, t: dict) -> dict:
+        return self._entry(t["id"], bool(self.parts.get((t["obd"], t["ct"]))))
+
     def entries(self) -> dict[tuple[int, int], dict]:
         out: dict[tuple[int, int], dict] = defaultdict(dict)
         for t in self.tisky.values():
             for o in t.get("osoby") or []:
-                out[(t["obd"], o)][f"t{t['ct']}"] = self._entry(t["id"], bool(self.parts.get((t["obd"], t["ct"]))))
+                out[(t["obd"], o)][f"t{t['ct']}"] = self._zakon_entry(t)
         for p in self.pns:
             if p.get("shrnout"):
                 out[(p["obd"], p["osoba"])][f"sd{p['cislo']}"] = self._entry(p["id"], bool(p.get("text")))
@@ -596,9 +619,9 @@ class NavrhyFronta:
         c = defaultdict(int)
         seen = set()
         for t in self.tisky.values():
-            if t.get("osoby") and t["id"] not in seen:
+            if t.get("shrnout") and t["id"] not in seen:
                 seen.add(t["id"])
-                c["zakony_" + self._entry(t["id"], bool(self.parts.get((t["obd"], t["ct"]))))["s"]] += 1
+                c["zakony_" + self._zakon_entry(t)["s"]] += 1
         for p in self.pns:
             if p.get("shrnout"):
                 c["pn_" + self._entry(p["id"], bool(p.get("text")))["s"]] += 1
@@ -607,3 +630,9 @@ class NavrhyFronta:
     def write(self, dist: Path) -> None:
         for (obd, osoba), data in self.entries().items():
             write_json(dist / "data" / str(obd) / "nsum" / f"{osoba}.json", data)
+        zsum: dict[int, dict] = defaultdict(dict)  # přehled všech návrhů zákonů období
+        for t in self.tisky.values():
+            if t.get("shrnout"):
+                zsum[t["obd"]][f"t{t['ct']}"] = self._zakon_entry(t)
+        for obd, data in zsum.items():
+            write_json(dist / "data" / str(obd) / "zsum.json", data)

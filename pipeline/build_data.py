@@ -629,7 +629,10 @@ def build(dist: Path | None = None, only_periods: set[int] | None = None) -> Non
 
     sync_photos(people, dist, only_periods)
     try:
-        navrhy.build(people, dist, work, {i["num"] for i in infos})
+        n_zakony = navrhy.build(people, dist, work, {i["num"] for i in infos})
+        for i in infos:
+            if i["num"] in n_zakony:
+                i["n_zakony"] = n_zakony[i["num"]]
     except Exception:  # noqa: BLE001 – přehled návrhů nesmí zastavit sestavení webu
         log.exception("Návrhy: zpracování selhalo, web bude bez aktualizovaných návrhů")
     if fetch.stats["skipped_outage"]:
