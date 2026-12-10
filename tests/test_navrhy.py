@@ -1,5 +1,7 @@
 """Návrhy: limit předplatného, společná fronta, metadata, kontrola shrnutí."""
 
+from pathlib import Path
+
 from pipeline import claude, config, dokumenty, navrhy
 from pipeline import navrhy_shrnuti as NS
 
@@ -51,7 +53,9 @@ def test_limit_new_window_resets_share_and_five_hour_stops(tmp_path):
 
 
 class FakeQueue:
-    def __init__(self, nazev, dates, cost=1.0):
+    lim = None  # spotřebu „hlásí“ do limitu jako skutečné volání
+
+    def __init__(self, nazev, dates, cost=0.01):
         self.nazev, self.dates, self.cost, self.stats, self.done = nazev, sorted(dates), cost, {}, []
 
     def hlava(self):
@@ -59,7 +63,9 @@ class FakeQueue:
 
     def krok(self):
         self.done.append(self.dates.pop())
-        return self.cost
+        if self.lim is not None:
+            u = (self.lim.five or 0) + self.cost
+            self.lim.observe({"unifiedWindows": {"five_hour": {"utilization": u, "resetsAt": 1000}}})
 
     def uloz(self):
         pass
@@ -68,13 +74,17 @@ class FakeQueue:
 def test_run_newest_first_and_ties_split_by_spending(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "SUMMARY_MAX_CALLS", 100)
     order = []
-    a = FakeQueue("projevy", ["2026-01-01", "2026-03-01", "2026-03-01", "2026-03-01"], cost=1.0)
-    b = FakeQueue("navrhy", ["2026-02-01", "2026-03-01", "2026-03-01"], cost=2.0)
+    lim = claude.Limit(tmp_path / "l.json")
+    lim.observe({"unifiedWindows": {"five_hour": {"utilization": 0.1, "resetsAt": 1000}}})
+    a = FakeQueue("projevy", ["2026-01-01", "2026-03-01", "2026-03-01", "2026-03-01"], cost=0.01)
+    b = FakeQueue("navrhy", ["2026-02-01", "2026-03-01", "2026-03-01"], cost=0.02)
     for q in (a, b):
+        q.lim = lim
         orig = q.krok
         q.krok = lambda orig=orig, q=q: (order.append(q.nazev), orig())[1]
-    info = claude.run([a, b], claude.Limit(tmp_path / "l.json"))
+    info = claude.run([a, b], lim)
     assert info["volani"] == 7 and info["duvod_konce"] is None
+    assert info["fronty"]["navrhy"]["limit_5h"] == 0.06
     # 1. 3.: projevy (0) → návrhy (0 < 1) → projevy (1 < 2) → projevy (2 = 2, první v pořadí) → návrhy; pak 1. 2., 1. 1.
     assert order == ["projevy", "navrhy", "projevy", "projevy", "navrhy", "navrhy", "projevy"]
 
@@ -93,6 +103,10 @@ def test_mimo_snemovnu():
     out = dokumenty.mimo_snemovnu(meta)
     assert out == [["Organizace", "Ministerstvo financí", "úřad"], ["Naposledy upravil(a)", "Petr | ARROWS", "firma či organizace"],
                    ["Správce", "MF", "úřad"]]
+
+    # vládní návrh: ministerstvo se nehlásí, jiné organizace ano
+    assert dokumenty.mimo_snemovnu(meta, vladni=True) == [["Naposledy upravil(a)", "Petr | ARROWS", "firma či organizace"]]
+    assert dokumenty.mimo_snemovnu([["Organizace", "Úřad vlády ČR"]], vladni=True) == [["Organizace", "Úřad vlády ČR", "úřad"]]
 
 
 def test_sd_numbers_and_ppn():
@@ -134,7 +148,7 @@ def test_bill_retry_on_wrong_count_and_long_bullets(tmp_path, monkeypatch):
 
     def fake_call(prompt, system, model, effort=None):
         prompts.append(prompt)
-        return next(answers), 0.5
+        return next(answers)
 
     monkeypatch.setattr(claude, "call", fake_call)
     q = NS.NavrhyFronta(work, {})
@@ -170,3 +184,13 @@ def test_je_zakon():
     assert navrhy.je_zakon(2, "Návrh poslanců … na vydání ústavního zákona o celostátním referendu")
     assert not navrhy.je_zakon(1, "Vládní návrh rozpočtu Státního fondu podpory investic na rok 2027")
     assert not navrhy.je_zakon(3, "Vládní návrh zákona")
+
+
+def test_limit_spotreba_z_prirustku():
+    lim = claude.Limit(Path("/nonexistent/l.json"))
+    ev = lambda u, r: {"unifiedWindows": {"five_hour": {"utilization": u, "resetsAt": r}}}  # noqa: E731
+    lim.observe(ev(0.40, 1000))  # výchozí stav
+    lim.observe(ev(0.40, 1000))
+    lim.observe(ev(0.42, 1000))
+    lim.observe(ev(0.03, 1000 + 5 * 3600))  # nové pětihodinové okno
+    assert lim.spotreba == 0.05

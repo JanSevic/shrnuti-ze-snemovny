@@ -13,8 +13,10 @@ Rozpočet (rozhodnutí autora 10. 12. 2026):
   v state/limit.json (spolu s koncem okna, ke kterému patří).
 
 Fronta: projevy i návrhy se zpracovávají od nejnovějších (podle data); při stejném datu
-dostane přednost ta fronta, která v tomto běhu zatím spotřebovala méně (měřeno cenou
-v přepočtu na API, která je jemnější než procenta limitu) – tedy zhruba 50 : 50.
+dostane přednost ta fronta, která v tomto běhu zatím spotřebovala méně limitu – tedy 50 : 50.
+Spotřeba volání = přírůstek `five_hour.utilization`, který Claude nahlásí během volání oproti
+poslední známé hodnotě (po 1 %, takže jednotlivá volání často ukážou 0 a některá 1–2 %;
+součet přírůstků ale přesně odpovídá celkové spotřebě, takže se rozdělení v průměru vyrovná).
 """
 
 from __future__ import annotations
@@ -61,6 +63,8 @@ class Limit:
         self.blocked: str | None = None
         self._last7: float | None = None
         self.run_start7: float | None = None
+        self._reset5: float | None = None
+        self.spotreba = 0.0  # součet přírůstků pětihodinového limitu v tomto běhu (0–1 na okno)
 
     @property
     def automat(self) -> float:
@@ -78,7 +82,12 @@ class Limit:
         if info.get("status") == "rejected":
             self.blocked = "rejected"
         if five.get("utilization") is not None:
-            self.five = float(five["utilization"])
+            u5 = float(five["utilization"])
+            reset5 = float(five["resetsAt"]) if five.get("resetsAt") else None
+            if self.five is not None:  # první hodnota v běhu je výchozí stav, ne spotřeba
+                nove_okno = reset5 is not None and self._reset5 is not None and abs(reset5 - self._reset5) > 600
+                self.spotreba = round(self.spotreba + (u5 if nove_okno else max(0.0, u5 - self.five)), 4)
+            self.five, self._reset5 = u5, reset5 or self._reset5
         if seven.get("utilization") is None:
             return
         u7 = float(seven["utilization"])
@@ -146,8 +155,8 @@ _TOOLS_ARGS: list[str] | None = None
 LIMIT: Limit | None = None  # nastaví run(); volání mimo frontu limit jen nesledují
 
 
-def call(prompt: str, system: str, model: str, effort: str | None = None) -> tuple[str, float]:
-    """Jedno volání Claude; vrací (text odpovědi, cena v přepočtu na API)."""
+def call(prompt: str, system: str, model: str, effort: str | None = None) -> str:
+    """Jedno volání Claude; vrací text odpovědi (spotřebu limitu zaznamená LIMIT)."""
     global _TOOLS_ARGS
     exe = shutil.which("claude")
     if not exe:
@@ -182,8 +191,6 @@ def call(prompt: str, system: str, model: str, effort: str | None = None) -> tup
         result = str(payload.get("result") or "")
         for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
             USAGE[k] += int((payload.get("usage") or {}).get(k) or 0)
-        cost = float(payload.get("total_cost_usd") or 0)
-        USAGE["cost_usd"] = round(USAGE["cost_usd"] + cost, 4)
         if payload.get("is_error") or proc.returncode != 0:
             msg = result or err
             # 401/403 = token, 404 = model není dostupný, 429 = limit – další volání nemají smysl
@@ -193,7 +200,7 @@ def call(prompt: str, system: str, model: str, effort: str | None = None) -> tup
             ):
                 raise StopSummaries(f"Claude odmítl požadavek: {msg[:300]}")
             raise RuntimeError(f"Claude vrátil chybu: {msg[:300]}")
-        return result, cost
+        return result
     raise StopSummaries(f"Nepodařilo se spustit Claude CLI: {last_err[:300]}")
 
 
@@ -216,8 +223,8 @@ class Fronta(Protocol):
     def hlava(self) -> str | None:
         """Datum (ISO) další úlohy; None = fronta je prázdná."""
 
-    def krok(self) -> float:
-        """Provede jednu úlohu (jedno volání Claude); vrací její cenu."""
+    def krok(self) -> None:
+        """Provede jednu úlohu (jedno nebo několik volání Claude)."""
 
     def uloz(self) -> None:
         """Uloží hotová shrnutí."""
@@ -247,7 +254,9 @@ def run(fronty: list[Fronta], limit: Limit) -> dict:
                 break
             newest = max(f.hlava()[:10] for f in akt)
             f = min((f for f in akt if f.hlava()[:10] == newest), key=lambda f: spent[f.nazev])
-            spent[f.nazev] += f.krok()
+            s0 = limit.spotreba
+            f.krok()
+            spent[f.nazev] = round(spent[f.nazev] + limit.spotreba - s0, 4)
             calls += 1
             if calls % 10 == 0:
                 for x in fronty:
@@ -266,7 +275,7 @@ def run(fronty: list[Fronta], limit: Limit) -> dict:
     return {
         "volani": calls,
         "duvod_konce": reason,
-        "fronty": {x.nazev: dict(x.stats) | {"cena_usd": round(spent[x.nazev], 3)} for x in fronty},
+        "fronty": {x.nazev: dict(x.stats) | {"limit_5h": round(spent[x.nazev], 3)} for x in fronty},
         "limit": limit.summary(),
         "tokeny": dict(USAGE),
     }

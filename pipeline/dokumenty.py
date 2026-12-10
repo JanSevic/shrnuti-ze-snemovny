@@ -230,10 +230,15 @@ FIRMA_RE = re.compile(
     r"svaz|asociace|komora|\bz\.\s?s\.|\bo\.\s?p\.\s?s\.|nadace"
 )
 SNEMOVNA_RE = re.compile(r"(?i)poslaneck|sněmovn|snemovn|\bpsp\b|parlament")
+# u vládních návrhů je ministerstvo očekávané (autor 10. 12. 2026: upozorňovat jen na jiné organizace)
+MINISTERSTVO_RE = re.compile(
+    r"(?i)ministerstv|(?<![\w])(MF|MFČR|MF ČR|MV|MVČR|MV ČR|MPSV|MZe|MMR|MPO|MŽP|MZP|MŠMT|MSMT|MZd|MZČR|MO|MZV|MK|MSp|MD)(?![\w])"
+)
 
 
-def mimo_snemovnu(meta: list[list[str]]) -> list[list[str]]:
-    """Pole metadat s organizací mimo Sněmovnu: [[popisek, hodnota, druh]] (druh: úřad / firma či organizace)."""
+def mimo_snemovnu(meta: list[list[str]], vladni: bool = False) -> list[list[str]]:
+    """Pole metadat s organizací mimo Sněmovnu: [[popisek, hodnota, druh]] (druh: úřad / firma či organizace).
+    U vládních návrhů se ministerstva vynechávají."""
     out = []
     for label, value in meta:
         if label not in ("Organizace", "Správce", "Autor", "Naposledy upravil(a)") and not label.startswith("Vlastní pole"):
@@ -245,7 +250,7 @@ def mimo_snemovnu(meta: list[list[str]]) -> list[list[str]]:
             if not m:
                 continue
             v = m.group(1)
-        if SNEMOVNA_RE.search(v):
+        if SNEMOVNA_RE.search(v) or (vladni and MINISTERSTVO_RE.search(v)):
             continue
         if URAD_RE.search(v) or URAD_ZKRATKY_RE.search(v):
             out.append([label, value, "úřad"])

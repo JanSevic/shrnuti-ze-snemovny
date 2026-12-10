@@ -434,31 +434,32 @@ class NavrhyFronta:
         if self.stats.get("nova") or STORE.exists():
             save_store(self.store)
 
-    def krok(self) -> float:
+    def krok(self) -> None:
         job = self.todo.pop() if self.todo else self.jobs.pop()
         self.stats["volani"] += 1
         try:
             if job["kind"] == "zakon":
-                return self._run_zakon(job)
-            return self._run_pn(job)
+                self._run_zakon(job)
+            else:
+                self._run_pn(job)
         except claude.StopSummaries:
             self.todo.append(job)
             raise
 
-    def _call(self, system: str, prompt: str) -> tuple[str, float]:
+    def _call(self, system: str, prompt: str) -> str:
         return claude.call(prompt, system, config.NAVRHY_MODEL, config.NAVRHY_EFFORT)
 
-    def _run_zakon(self, job: dict) -> float:
+    def _run_zakon(self, job: dict) -> None:
         prompt = job["prompt"]
         if job.get("fix"):
             prompt += ("\n<oprava>V tvém předchozím shrnutí tohoto návrhu " + "; ".join(job["fix"])
                        + ". Shrň návrh znovu a dodrž pravidla.</oprava>\n")
         try:
-            text, cost = self._call(PROMPT_ZAKON, prompt)
+            text = self._call(PROMPT_ZAKON, prompt)
         except RuntimeError as exc:
             log.warning("Návrh %s: %s", job["id"], exc)
             self.stats["selhala"] += 1
-            return 0.0
+            return
         try:
             data = claude.parse_json(text)
             bullets = _find(data, job["id"].split("-")[-1]) if isinstance(data, dict) else None
@@ -475,7 +476,7 @@ class NavrhyFronta:
                 self.todo.append(job | {"fix": ["odpověď nebyla platný JSON objekt podle zadání"]})
             else:
                 self.stats["selhala"] += 1
-            return cost
+            return
         problems = []
         if len(bullets) != job["n"]:
             problems.append(f"bylo {len(bullets)} odrážek místo požadovaných {job['n']}")
@@ -488,16 +489,15 @@ class NavrhyFronta:
         if problems and not job.get("fix"):
             self.todo.append(job | {"fix": problems})
             self.stats["opakovani"] += 1
-            return cost
+            return
         if problems:
             log.info("Návrh %s ani po opravě nesplňuje: %s", job["id"], problems)
         if bad:
             bullets = _strip_bad_quotes(bullets, job["prompt"])
         self.store[job["h"]] = {"h": job["h"], "k": "zakon", "b": bullets, "m": config.NAVRHY_MODEL, "t": self.today}
         self.stats["nova"] += 1
-        return cost
 
-    def _run_pn(self, job: dict) -> float:
+    def _run_pn(self, job: dict) -> None:
         parts = ["Shrň následující pozměňovací návrhy podle pravidel.\n\n", job["ctx"], "\n"]
         for it in job["items"]:
             block = it["block"]
@@ -506,7 +506,7 @@ class NavrhyFronta:
                                       + ". Shrň ho znovu a dodrž pravidla.</oprava>\n</pn>\n")
             parts.append(block)
         try:
-            text, cost = self._call(PROMPT_PN, "".join(parts))
+            text = self._call(PROMPT_PN, "".join(parts))
             data = claude.parse_json(text)
             if not isinstance(data, dict):
                 raise ValueError("odpověď není objekt")
@@ -520,7 +520,7 @@ class NavrhyFronta:
                 self.todo += [job | {"items": items[mid:]}, job | {"items": items[:mid]}]
             else:
                 self.stats["selhala"] += 1
-            return 0.0
+            return
         retry = []
         source_ctx = job["ctx"]
         for it in job["items"]:
@@ -568,7 +568,6 @@ class NavrhyFronta:
             self.stats["nova"] += 1
         if retry:
             self.todo.append(job | {"items": retry})
-        return cost
 
     # --- výstup pro web
 

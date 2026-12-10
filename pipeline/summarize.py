@@ -174,7 +174,7 @@ def effort_for(g: dict, speakers_in_bod: int) -> str:
     return config.SUMMARY_EFFORT_HIGH if important else config.SUMMARY_EFFORT
 
 
-def call_claude(prompt: str, effort: str | None = None) -> tuple[str, float]:
+def call_claude(prompt: str, effort: str | None = None) -> str:
     return claude.call(prompt, SYSTEM_PROMPT, config.SUMMARY_MODEL, effort)
 
 
@@ -321,12 +321,12 @@ class ProjevyFronta:
     def uloz(self) -> None:
         save_store(self.store)
 
-    def krok(self) -> float:
+    def krok(self) -> None:
         b = self.todo.pop() if self.todo else self.batches.pop()
         prompt, ids = build_prompt(b)
         self.stats["volani"] += 1
         try:
-            text, cost = call_claude(prompt, b[0].get("_effort"))
+            text = call_claude(prompt, b[0].get("_effort"))
             res = parse_result(text)
         except claude.StopSummaries:
             self.todo.append(b)  # nezpracováno – zůstane na příště
@@ -338,7 +338,7 @@ class ProjevyFronta:
                 self.todo += [b[mid:], b[:mid]]
             else:
                 self.stats["selhala"] += 1
-            return 0.0
+            return
         retry = []
         for gid, g in ids.items():
             if gid not in res:
@@ -364,7 +364,6 @@ class ProjevyFronta:
             self.stats["nova"] += 1
         if retry:
             self.todo.append(retry)
-        return cost
 
 
 def summarize(dist: Path | None = None, run_llm: bool = True) -> None:

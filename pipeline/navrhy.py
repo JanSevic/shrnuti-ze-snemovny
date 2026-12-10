@@ -458,7 +458,7 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
             "predkladatele": [{"id": o, "name": names.get(o, str(o))} for o in t.predkladatele],
             "url": historie_url(t.obd, t.ct), "tisk_url": tisk_url(t.obd, t.ct),
             "soubor": (f or {}).get("nazev"), "soubor_url": (f or {}).get("url"),
-            "meta": meta, "mimo": [] if t.vladni else dokumenty.mimo_snemovnu(meta),
+            "meta": meta, "mimo": dokumenty.mimo_snemovnu(meta, t.vladni),
             "text": bool((f or {}).get("text")),
         }
         for o in shown:
