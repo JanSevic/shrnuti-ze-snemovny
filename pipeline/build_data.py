@@ -628,7 +628,10 @@ def build(dist: Path | None = None, only_periods: set[int] | None = None) -> Non
     from . import navrhy
 
     sync_photos(people, dist, only_periods)
-    navrhy.build(people, dist, work, {i["num"] for i in infos})
+    try:
+        navrhy.build(people, dist, work, {i["num"] for i in infos})
+    except Exception:  # noqa: BLE001 – přehled návrhů nesmí zastavit sestavení webu
+        log.exception("Návrhy: zpracování selhalo, web bude bez aktualizovaných návrhů")
     if fetch.stats["skipped_outage"]:
         log.warning(
             "psp.cz bylo během běhu nedostupné: %d požadavků přeskočeno, %d souborů použito ze starší cache",

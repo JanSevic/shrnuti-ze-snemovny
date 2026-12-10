@@ -154,7 +154,7 @@ def ppn_url(obd: int, osoba: int) -> str:
 
 
 def _doc(html: str):
-    doc = LH.fromstring(html)
+    doc = LH.fromstring(html or "<html></html>")
     node = doc.get_element_by_id("main-content", None)
     return node if node is not None else doc
 
@@ -300,6 +300,19 @@ def file_info(st: Stahovani, obd: int, f: tuple[str, str] | None) -> dict | None
     return info | {"nazev": name, "url": url}
 
 
+def _safe(fn):
+    """Chyba u jednoho návrhu (poškozená stránka, soubor) nezastaví zpracování ostatních."""
+
+    def wrap(key):
+        try:
+            return fn(key)
+        except Exception:  # noqa: BLE001
+            log.exception("Návrhy: chyba při zpracování %s", key)
+            return None
+
+    return wrap
+
+
 # ---------------------------------------------------------------------------
 # Hlavní krok
 
@@ -344,7 +357,10 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
     # nejdřív osoby s nejnovějšími PN (vyšší číslo SD = novější)
     order = sorted(by_person, key=lambda k: -max(by_person[k]))
     with ThreadPoolExecutor(workers) as ex:
-        for (obd, osoba), rows in ex.map(load_ppn, order):
+        for res in ex.map(_safe(load_ppn), order):
+            if res is None:
+                continue
+            (obd, osoba), rows = res
             for cislo in by_person[(obd, osoba)]:
                 if cislo in rows:
                     pn_info[(obd, cislo)] = rows[cislo]
@@ -357,7 +373,8 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
 
     missing = sorted((k for k in pns if k not in pn_info), key=lambda k: -k[1])
     with ThreadPoolExecutor(workers) as ex:
-        for key, info in ex.map(load_sd, missing):
+        for res in ex.map(_safe(load_sd), missing):
+            key, info = res or (None, None)
             if info:
                 pn_info[key] = info
 
@@ -388,7 +405,10 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
     tisk_files: dict[tuple[int, int], dict | None] = {}
     prednes: dict[tuple[int, int], str] = {}
     with ThreadPoolExecutor(workers) as ex:
-        for (obd, ct), info, pred in ex.map(load_tisk, tisk_order):
+        for res in ex.map(_safe(load_tisk), tisk_order):
+            if res is None:
+                continue
+            (obd, ct), info, pred = res
             tisk_files[(obd, ct)] = info
             for n, za in pred.items():
                 prednes[(obd, n)] = za
@@ -400,8 +420,9 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
 
     pn_files: dict[tuple[int, int], dict | None] = {}
     with ThreadPoolExecutor(workers) as ex:
-        for key, info in ex.map(load_pn_file, sorted(pns, key=lambda k: -k[1])):
-            pn_files[key] = info
+        for res in ex.map(_safe(load_pn_file), sorted(pns, key=lambda k: -k[1])):
+            if res is not None:
+                pn_files[res[0]] = res[1]
 
     # 4) výstupy
     work_rows = {"tisky": [], "pn": []}

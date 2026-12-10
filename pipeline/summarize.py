@@ -392,7 +392,11 @@ def summarize(dist: Path | None = None, run_llm: bool = True) -> None:
         g["_effort"] = effort_for(g, len(speakers[(g["period"], g["key"])]))
     log.info("Skupin celkem %d, čeká na shrnutí %d, čeká na uzavření schůze %d", len(groups), len(pending), len(waiting))
 
-    nav = navrhy_shrnuti.NavrhyFronta.load()
+    try:
+        nav = navrhy_shrnuti.NavrhyFronta.load()
+    except Exception:  # noqa: BLE001 – chyba v návrzích nesmí zastavit shrnutí projevů
+        log.exception("Návrhy: nelze připravit shrnutí, pokračuji jen s projevy")
+        nav = navrhy_shrnuti.NavrhyFronta({"tisky": [], "pn": []}, {})
     run_info = {"volani": 0, "duvod_konce": "shrnování vypnuto"}
     if run_llm and (pending or nav.hlava()):
         if not (os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") or os.environ.get("ANTHROPIC_API_KEY")):
