@@ -1,11 +1,13 @@
-"""Shrnutí projevů (osoba × bod pořadu) přes Claude Code CLI.
+"""Shrnutí projevů (osoba × bod pořadu) přes Claude Code CLI; řídí i společný běh
+se shrnutími návrhů (navrhy_shrnuti.py) – viz claude.run.
 
 Autentizace: proměnná CLAUDE_CODE_OAUTH_TOKEN (Claude předplatné, token
 z `claude setup-token`), případně ANTHROPIC_API_KEY. Hotová shrnutí se
 ukládají do state/summaries.jsonl.gz podle hashe textu, takže se nikdy
 nepočítají dvakrát; workflow tento soubor uchovává v GitHub Release.
 
-Pořadí: nejdřív nejnovější body; každý běh má strop počtu volání a času.
+Pořadí: nejdřív nejnovější body (společně s návrhy); běh hlídá limit předplatného,
+strop počtu volání a čas.
 """
 
 from __future__ import annotations
@@ -15,15 +17,11 @@ import json
 import logging
 import os
 import re
-import shutil
-import subprocess
-import tempfile
-import time
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
-from . import config
+from . import claude, config, navrhy_shrnuti
 from .build_data import write_json
 
 log = logging.getLogger(__name__)
@@ -112,10 +110,6 @@ Odpověz výhradně platným JSON objektem bez dalšího textu:
 {"<id skupiny>": ["odrážka", "…", "Tón: …"], ...}"""
 
 
-class StopSummaries(Exception):
-    """Vyčerpaný limit předplatného nebo neopravitelná chyba – ukončit běh."""
-
-
 def load_store() -> dict[str, dict]:
     store = {}
     if STORE.exists():
@@ -157,21 +151,8 @@ def classify(g: dict, store: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Volání Claude
+# Úsilí
 
-
-_TOOLS_ARGS: list[str] | None = None
-
-
-def _claude_cmd() -> list[str]:
-    exe = shutil.which("claude")
-    if not exe:
-        raise StopSummaries("Příkaz `claude` není nainstalovaný (npm i -g @anthropic-ai/claude-code)")
-    return [exe, "-p", "--output-format", "json", "--model", config.SUMMARY_MODEL, "--max-turns", "1",
-            "--system-prompt", SYSTEM_PROMPT]
-
-
-USAGE = {"input_tokens": 0, "output_tokens": 0}
 
 # Důležitá jednání (vyšší úsilí): A) typ bodu, B) rozsah a vyhrocenost
 IMPORTANT_TITLE_RE = re.compile(
@@ -193,43 +174,8 @@ def effort_for(g: dict, speakers_in_bod: int) -> str:
     return config.SUMMARY_EFFORT_HIGH if important else config.SUMMARY_EFFORT
 
 
-def call_claude(prompt: str, effort: str | None = None) -> str:
-    global _TOOLS_ARGS
-    variants = [_TOOLS_ARGS] if _TOOLS_ARGS is not None else [
-        ["--tools", ""],
-        ["--disallowedTools", "Bash,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task,TodoWrite"],
-    ]
-    last_err = ""
-    for extra in variants:
-        with tempfile.TemporaryDirectory() as cwd:  # prázdný adresář – žádný CLAUDE.md, žádné soubory
-            proc = subprocess.run(
-                _claude_cmd() + (["--effort", effort] if effort else []) + extra, input=prompt, capture_output=True, text=True, timeout=1200, cwd=cwd,
-            )
-        out, err = proc.stdout.strip(), proc.stderr.strip()
-        if proc.returncode != 0 and re.search(r"unknown option|unknown argument|error: option", err, re.I):
-            last_err = err
-            continue
-        _TOOLS_ARGS = extra
-        try:
-            payload = json.loads(out)
-        except json.JSONDecodeError:
-            payload = {"is_error": True, "result": out or err}
-        result = str(payload.get("result") or "")
-        for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
-            USAGE[k] = USAGE.get(k, 0) + int((payload.get("usage") or {}).get(k) or 0)
-        # cena v přepočtu na API (u předplatného se neplatí, ale je to měřítko spotřeby)
-        USAGE["cost_usd"] = round(USAGE.get("cost_usd", 0) + float(payload.get("total_cost_usd") or 0), 4)
-        if payload.get("is_error") or proc.returncode != 0:
-            msg = result or err
-            # 401/403 = token, 404 = model není dostupný, 429 = limit – další volání nemají smysl
-            if payload.get("api_error_status") in (401, 403, 404, 429) or re.search(
-                r"usage limit|limit reached|rate.?limit|quota|overloaded|credit balance|authenticat|log ?in|invalid.*(token|api key)|oauth",
-                msg, re.I,
-            ):
-                raise StopSummaries(f"Claude odmítl požadavek: {msg[:300]}")
-            raise RuntimeError(f"Claude vrátil chybu: {msg[:300]}")
-        return result
-    raise StopSummaries(f"Nepodařilo se spustit Claude CLI: {last_err[:300]}")
+def call_claude(prompt: str, effort: str | None = None) -> tuple[str, float]:
+    return claude.call(prompt, SYSTEM_PROMPT, config.SUMMARY_MODEL, effort)
 
 
 QUOTE_RE = re.compile(r"„([^“”]+)[“”]")
@@ -350,73 +296,75 @@ def _batches(pending: list[dict]) -> list[list[dict]]:
     return batches
 
 
-def run_summaries(store: dict, pending: list[dict]) -> dict:
-    t0 = time.monotonic()
-    calls = done = failed = 0
-    stop_reason = None
-    today = date.today().isoformat()
-    try:
-        for batch in make_batches(pending):
-            if calls >= config.SUMMARY_MAX_CALLS:
-                stop_reason = "dosažen strop počtu volání"
-                break
-            if (time.monotonic() - t0) / 60 > config.SUMMARY_MAX_MINUTES:
-                stop_reason = "dosažen časový strop"
-                break
-            todo = [batch]
-            while todo:
-                if calls >= config.SUMMARY_MAX_CALLS:  # i opakování se počítají do stropu
-                    stop_reason = "dosažen strop počtu volání"
-                    break
-                b = todo.pop()
-                prompt, ids = build_prompt(b)
-                calls += 1
-                try:
-                    res = parse_result(call_claude(prompt, b[0].get("_effort")))
-                except StopSummaries:
-                    raise
-                except Exception as exc:  # chybný JSON apod. – zkusit po menších dávkách
-                    log.warning("Dávka %d skupin selhala: %s", len(b), exc)
-                    if len(b) > 1:
-                        mid = len(b) // 2
-                        todo += [b[:mid], b[mid:]]
-                    else:
-                        failed += 1
-                    continue
-                retry = []
-                for gid, g in ids.items():
-                    if gid not in res:
-                        # model skupinu v odpovědi vynechal: jednou ji zkusit samostatně
-                        if g.get("_missing") or len(ids) == 1:
-                            failed += 1
-                            log.warning("Skupina %s chybí v odpovědi", g["key"])
-                        else:
-                            todo.append([g | {"_missing": True}])
-                        continue
-                    bullets = res[gid]
-                    bad = bad_quotes(bullets, group_source(g))
-                    no_tone = not (bullets and bullets[-1].startswith("Tón:"))
-                    if (bad or no_tone) and not g.get("_fix") and not g.get("_fix_tone"):
-                        # a) nedoslovné citace nebo chybí tón: jednou nechat skupinu shrnout znovu
-                        retry.append(g | {"_fix": bad, "_fix_tone": no_tone})
-                        continue
-                    if bad:
-                        # b) ani napodruhé: uvozovky odstranit, odrážku označit jako parafrázi
-                        bullets = strip_bad_quotes(bullets, group_source(g))
-                        log.info("Citace nesedí ani po opravě (%s): %s", g["key"], bad)
-                    store[g["hash"]] = {"h": g["hash"], "b": bullets, "m": config.SUMMARY_MODEL, "t": today}
-                    done += 1
-                if retry:
-                    todo.append(retry)
-                if calls % 10 == 0:
-                    save_store(store)
-                    log.info("Shrnutí: %d hotovo, %d volání", done, calls)
-    except StopSummaries as exc:
-        stop_reason = str(exc)
-        log.warning("Shrnování ukončeno: %s", exc)
-    finally:
-        save_store(store)
-    return {"volani": calls, "nova": done, "selhala": failed, "duvod_konce": stop_reason, "tokeny": dict(USAGE)}
+class ProjevyFronta:
+    """Fronta shrnutí projevů pro společný běh (claude.run): dávky od nejnovějších bodů."""
+
+    nazev = "projevy"
+
+    def __init__(self, store: dict, pending: list[dict]):
+        self.store = store
+        self.batches = make_batches(pending)
+        self.batches.reverse()  # pop() z konce = nejnovější
+        self.todo: list[list[dict]] = []  # opakování a menší dávky – mají přednost
+        self.stats = defaultdict(int)
+        self.today = date.today().isoformat()
+
+    def _next(self) -> list[dict] | None:
+        if self.todo:
+            return self.todo[-1]
+        return self.batches[-1] if self.batches else None
+
+    def hlava(self) -> str | None:
+        b = self._next()
+        return (b[0].get("datum") or "0000-00-00") if b else None
+
+    def uloz(self) -> None:
+        save_store(self.store)
+
+    def krok(self) -> float:
+        b = self.todo.pop() if self.todo else self.batches.pop()
+        prompt, ids = build_prompt(b)
+        self.stats["volani"] += 1
+        try:
+            text, cost = call_claude(prompt, b[0].get("_effort"))
+            res = parse_result(text)
+        except claude.StopSummaries:
+            self.todo.append(b)  # nezpracováno – zůstane na příště
+            raise
+        except Exception as exc:  # chybný JSON apod. – zkusit po menších dávkách
+            log.warning("Dávka %d skupin selhala: %s", len(b), exc)
+            if len(b) > 1:
+                mid = len(b) // 2
+                self.todo += [b[mid:], b[:mid]]
+            else:
+                self.stats["selhala"] += 1
+            return 0.0
+        retry = []
+        for gid, g in ids.items():
+            if gid not in res:
+                # model skupinu v odpovědi vynechal: jednou ji zkusit samostatně
+                if g.get("_missing") or len(ids) == 1:
+                    self.stats["selhala"] += 1
+                    log.warning("Skupina %s chybí v odpovědi", g["key"])
+                else:
+                    self.todo.append([g | {"_missing": True}])
+                continue
+            bullets = res[gid]
+            bad = bad_quotes(bullets, group_source(g))
+            no_tone = not (bullets and bullets[-1].startswith("Tón:"))
+            if (bad or no_tone) and not g.get("_fix") and not g.get("_fix_tone"):
+                # a) nedoslovné citace nebo chybí tón: jednou nechat skupinu shrnout znovu
+                retry.append(g | {"_fix": bad, "_fix_tone": no_tone})
+                continue
+            if bad:
+                # b) ani napodruhé: uvozovky odstranit, odrážku označit jako parafrázi
+                bullets = strip_bad_quotes(bullets, group_source(g))
+                log.info("Citace nesedí ani po opravě (%s): %s", g["key"], bad)
+            self.store[g["hash"]] = {"h": g["hash"], "b": bullets, "m": config.SUMMARY_MODEL, "t": self.today}
+            self.stats["nova"] += 1
+        if retry:
+            self.todo.append(retry)
+        return cost
 
 
 def summarize(dist: Path | None = None, run_llm: bool = True) -> None:
@@ -444,13 +392,15 @@ def summarize(dist: Path | None = None, run_llm: bool = True) -> None:
         g["_effort"] = effort_for(g, len(speakers[(g["period"], g["key"])]))
     log.info("Skupin celkem %d, čeká na shrnutí %d, čeká na uzavření schůze %d", len(groups), len(pending), len(waiting))
 
-    run_info = {"volani": 0, "nova": 0, "selhala": 0, "duvod_konce": "shrnování vypnuto"}
-    if run_llm and pending:
+    nav = navrhy_shrnuti.NavrhyFronta.load()
+    run_info = {"volani": 0, "duvod_konce": "shrnování vypnuto"}
+    if run_llm and (pending or nav.hlava()):
         if not (os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") or os.environ.get("ANTHROPIC_API_KEY")):
             run_info["duvod_konce"] = "chybí CLAUDE_CODE_OAUTH_TOKEN"
             log.warning("Chybí CLAUDE_CODE_OAUTH_TOKEN – shrnutí se v tomto běhu nevytvoří")
         else:
-            run_info = run_summaries(store, pending)
+            run_info = claude.run([ProjevyFronta(store, pending), nav], claude.Limit())
+    nav.write(dist)
 
     # zápis souborů pro web
     per_person: dict[tuple[int, int], dict] = defaultdict(dict)
@@ -468,5 +418,6 @@ def summarize(dist: Path | None = None, run_llm: bool = True) -> None:
         per_person[(g["period"], g["osoba"])][g["key"]] = entry
     for (period, osoba), data in per_person.items():
         write_json(dist / "data" / str(period) / "sum" / f"{osoba}.json", data)
-    write_json(dist / "data" / "summary-status.json", {"stav": dict(counts), "posledni_beh": run_info})
+    write_json(dist / "data" / "summary-status.json",
+               {"stav": dict(counts), "navrhy": nav.status_counts(), "posledni_beh": run_info})
     log.info("Stav shrnutí: %s; běh: %s", dict(counts), run_info)

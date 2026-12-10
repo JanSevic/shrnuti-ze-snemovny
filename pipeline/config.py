@@ -64,8 +64,8 @@ SITE_SIZE_LIMIT_MB = int(os.environ.get("SITE_SIZE_LIMIT_MB", "950"))
 
 # Shrnutí
 SUMMARY_MODEL = os.environ.get("SUMMARY_MODEL", "sonnet")
-# 105 volání za noc ≈ 35 % týdenního limitu předplatného (měřeno 13. 11. 2026: ~1 % za 21 volání)
-SUMMARY_MAX_CALLS = int(os.environ.get("SUMMARY_MAX_CALLS", "105"))
+# Pojistka počtu volání za běh. Hlavní brzdou je čerpání limitu předplatného (SUMMARY_*_MAX níže).
+SUMMARY_MAX_CALLS = int(os.environ.get("SUMMARY_MAX_CALLS", "1000"))
 SUMMARY_MAX_MINUTES = float(os.environ.get("SUMMARY_MAX_MINUTES", "180"))
 SUMMARY_BATCH_WORDS = int(os.environ.get("SUMMARY_BATCH_WORDS", "12000"))
 SUMMARY_BATCH_GROUPS = int(os.environ.get("SUMMARY_BATCH_GROUPS", "8"))
@@ -83,3 +83,25 @@ SUMMARY_EFFORT_HIGH = os.environ.get("SUMMARY_EFFORT_HIGH", "high")
 SUMMARY_HIGH_WORDS = int(os.environ.get("SUMMARY_HIGH_WORDS", "3000"))  # dlouhá skupina
 SUMMARY_HIGH_SPEAKERS = int(os.environ.get("SUMMARY_HIGH_SPEAKERS", "50"))  # řečníků k bodu
 SUMMARY_HIGH_HEAT = int(os.environ.get("SUMMARY_HIGH_HEAT", "3"))  # poznámek o vyhrocení
+
+# Přehled návrhů osob: návrhy zákonů a písemné pozměňovací návrhy (rozhodnutí autora 10. 12. 2026)
+NAVRHY_PERIODS = {int(x) for x in os.environ.get("NAVRHY_PERIODS", "9,10").split(",") if x.strip()}
+# Vlastní časový rozpočet stahování souborů návrhů (min); co se nestihne, dotáhne se příště
+NAVRHY_FETCH_MINUTES = float(os.environ.get("NAVRHY_FETCH_MINUTES", "60"))
+NAVRHY_MODEL = os.environ.get("NAVRHY_MODEL", "opus")
+NAVRHY_EFFORT = os.environ.get("NAVRHY_EFFORT", "high")
+NAVRHY_PROMPT_VERSION = "n1"
+NAVRHY_MAX_SLOV = int(os.environ.get("NAVRHY_MAX_SLOV", "55000"))  # strop celého návrhu (pojistka)
+NAVRHY_PN_DAVKA_SLOV = int(os.environ.get("NAVRHY_PN_DAVKA_SLOV", "12000"))  # text PN v jedné dávce
+NAVRHY_PN_DAVKA_POCET = int(os.environ.get("NAVRHY_PN_DAVKA_POCET", "8"))
+
+# Čerpání limitu předplatného (podle událostí rate_limit_event z Claude CLI, 0–1):
+# - pětihodinový limit smí noční běh vyčerpat celý (SUMMARY_FIVE_HOUR_MAX);
+# - týdenní: shrnutí smí za týdenní okno spotřebovat SUMMARY_WEEK_SHARE, rozložené
+#   rovnoměrně po dnech (každou noc strop podíl × uplynulá část okna včetně této noci);
+#   posledních SUMMARY_AGGRESSIVE_HOURS hodin před koncem okna se čerpá až do
+#   SUMMARY_SEVEN_DAY_MAX celkového týdenního čerpání.
+SUMMARY_FIVE_HOUR_MAX = float(os.environ.get("SUMMARY_FIVE_HOUR_MAX", "1.0"))
+SUMMARY_SEVEN_DAY_MAX = float(os.environ.get("SUMMARY_SEVEN_DAY_MAX", "1.0"))
+SUMMARY_WEEK_SHARE = float(os.environ.get("SUMMARY_WEEK_SHARE", "0.5"))
+SUMMARY_AGGRESSIVE_HOURS = float(os.environ.get("SUMMARY_AGGRESSIVE_HOURS", "48"))

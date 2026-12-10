@@ -9,7 +9,9 @@ Použití: python -m tests.fake_psp <cílový adresář>
 from __future__ import annotations
 
 import sys
+from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from pipeline.unl import zip_bytes
 
@@ -35,6 +37,121 @@ def steno_page(paragraphs: list[str]) -> bytes:
 def speaker(aname: int | None, osoba: int, label: str, text: str) -> str:
     a = f'<a id="r{aname}"></a>' if aname is not None else ""
     return f'<p align="justify">{a}<b><a href="/sqw/detail.sqw?id={osoba}">{label}</a>:</b> {text}</p>'
+
+
+class Handler(SimpleHTTPRequestHandler):
+    """Jako SimpleHTTPRequestHandler, ale stránky s parametry (tiskt.sqw?O=9&CT=10) mají vlastní
+    soubor: <cesta>@<parametry> (viz sqw())."""
+
+    def translate_path(self, path):
+        parts = urlsplit(path)
+        base = super().translate_path(parts.path)
+        if parts.query:
+            return base + "@" + unquote(parts.query)
+        return base
+
+    def log_message(self, *args):
+        pass
+
+
+def sqw(root: Path, path: str, query: str, content: bytes) -> None:
+    dest = root / (path + "@" + query)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(content)
+
+
+def docx(paragraphs: list[str], company: str | None = None, author: str | None = None) -> bytes:
+    """Minimální DOCX: text po odstavcích a metadata (autor, organizace)."""
+    from xml.sax.saxutils import escape
+
+    body = "".join(f"<w:p><w:r><w:t>{escape(p)}</w:t></w:r></w:p>" for p in paragraphs)
+    doc = ('<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/'
+           f'wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>')
+    files = {"word/document.xml": doc.encode("utf-8")}
+    if author:
+        files["docProps/core.xml"] = (
+            '<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/'
+            'metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            f"<dc:creator>{escape(author)}</dc:creator></cp:coreProperties>"
+        ).encode("utf-8")
+    if company:
+        files["docProps/app.xml"] = (
+            '<?xml version="1.0"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/'
+            f'extended-properties"><Company>{escape(company)}</Company><Application>Microsoft Office Word'
+            "</Application></Properties>"
+        ).encode("utf-8")
+    return zip_bytes(files)
+
+
+def file_link(idd: int, name: str) -> str:
+    return f'<span class="file docx"><a href="/sqw/text/orig2.sqw?idd={idd}">{name}</a> (20 KB)</span>'
+
+
+def page(body: str) -> bytes:
+    return (f'<html><head><meta charset="utf-8"></head><body><div id="main-content">{body}</div></body></html>').encode("utf-8")
+
+
+def build_navrhy(root: Path, od: Path) -> None:
+    """Tisky a pozměňovací návrhy 9. období (id_org_obd 173)."""
+    tisky = [
+        # id_tisk, id_druh, id_stav, ct, cislo_za, id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev,
+        # predlozeno, rozeslano, dal, tisk_tisk, uplny_nazev
+        [9010, 2, 1, 10, 0, 3, None, 173, 101, "Novák J. a další", "Novela z. o dálnicích", "10.5.2023", "11.5.2023",
+         None, None, "Návrh poslanců na vydání zákona, kterým se mění zákon o dálnicích"],
+        [9011, 1, 1, 11, 0, 1, None, 173, 200, "Vláda", "Vl.n.z. o mýtu", "1.6.2023", "1.6.2023", None, None,
+         "Vládní návrh zákona o mýtném"],
+        [9012, 2, 1, 12, 0, 3, None, 173, None, "Senát", "N.z. o senátních věcech", "1.1.2023", "1.1.2023", None,
+         None, "Návrh Senátu"],
+    ]
+    predkl = [[9010, 101, 1, 0], [9010, 102, 2, 0], [9011, 200, 1, 0]]
+    tisky_za = [[9010, 3, 99001, 10, "Pozměňovací a jiné návrhy k tisku 10/0", "", "2023-09-01 10:00"]]
+    (od / "tisky.zip").write_bytes(zip_bytes({
+        "tisky.unl": unl(tisky), "predkladatel.unl": unl(predkl), "tisky_za.unl": unl(tisky_za),
+    }))
+    sd = [
+        # id_dokument, id_obdobi, cislo, typ, nazev, predkladatel, ct, id_x, end
+        [1, 173, 501, 13, "PN", "Novák", 10, 101, None],
+        [2, 173, 502, 13, "PN", "Svobodová", 11, 102, None],
+        [3, 173, 503, 14, "Jiný dokument", "", 10, 101, None],
+    ]
+    (od / "sd.zip").write_bytes(zip_bytes({"sd_dokument.unl": unl(sd)}))
+
+    def orig(idd: int, content: bytes) -> None:
+        sqw(root, "sqw/text/orig2.sqw", f"idd={idd}", content)
+
+    zakon10 = [
+        "Návrh zákona, kterým se mění zákon o dálnicích",
+        "Čl. I",
+        "V § 5 se rychlost 130 km/h nahrazuje rychlostí 150 km/h.",
+        "Důvodová zpráva",
+        "Obecná část",
+        "Návrh reaguje na rychlejší auta a má zkrátit dobu jízdy.",
+        "Dopady na státní rozpočet nebudou žádné.",
+        "Zvláštní část",
+        "K čl. I: Zvyšuje se rychlost.",
+    ]
+    sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=10&CT1=0", page(file_link(7001, "t001000.docx")))
+    orig(7001, docx(zakon10, company="Poslanecká sněmovna", author="Jan Novák"))
+    sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=11&CT1=0", page(file_link(7002, "t001100.docx")))
+    orig(7002, docx(["Vládní návrh zákona o mýtném", "§ 1 Mýtné platí všichni.", "Důvodová zpráva",
+                     "Obecná část", "Vláda chce vybrat víc peněz.", "Zvláštní část", "K § 1: Platí všichni."],
+                    company="Ministerstvo dopravy"))
+    sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=12&CT1=0", page("<p>Bez souborů</p>"))
+    sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=10&CT1=3", page(file_link(7003, "t001003.docx")))
+    orig(7003, docx(["Pozměňovací a jiné návrhy", "C.1. Poslanec Jan Novák", "SD 501", "Text návrhu."]))
+    # seznam PN osoby 101; osoba 102 seznam nemá (404) → záloha přes stránku SD
+    row = ('<tr valign="top"><td align="right"><b>501</b></td><td align="right"><a href="historie.sqw?t=10&amp;o=9">10</a>'
+           '</td><td>Novela z. o dálnicích</td><td nowrap><a href="https://www.psp.cz/sqw/text/orig2.sqw?idd=7101">'
+           '20501-1.docx</a> (20 KB)</td><td>Snížení rychlosti v tunelech</td><td>5. 9. 2023 10:00:00</td></tr>')
+    sqw(root, "sqw/ppn.sqw", "id=101&o=9", page(f"<table><tr><td><b>Číslo</b></td></tr>{row}</table>"))
+    orig(7101, docx(["Pozměňovací návrh poslance Jana Nováka k tisku 10", "V čl. I se číslo 150 nahrazuje číslem 120.",
+                     "Odůvodnění: V tunelech je to bezpečnější.", "Platné znění dotčených ustanovení zákona o dálnicích",
+                     "§ 5 Rychlost je 130 km/h."], author="Jan Novák"))
+    sqw(root, "sqw/sd.sqw", "cd=502&o=9", page(
+        '<table><tr><td><b>Předkladatel</b></td><td>Eva Svobodová</td></tr><tr><td><b>Předloženo</b></td>'
+        '<td>2. 10. 2023 v 09:00:00</td></tr></table><div class="attachments">' + file_link(7102, "20502-2.docx") + "</div>"))
+    orig(7102, docx(["Pozměňovací návrh k tisku 11", "Zavádí se bonus za školkovné 1000 Kč."],
+                    company="Ministerstvo financí", author="Úředník | MF"))
 
 
 def build(root: Path) -> None:
@@ -168,6 +285,7 @@ def build(root: Path) -> None:
     (sp / "002schuz" / "s002001.htm").write_bytes(
         steno_page([speaker(1, 101, "Poslanec Jan Novák", "Ptám se pana ministra na stav dálnice D35. " + long_text)])
     )
+    build_navrhy(root, od)
 
 
 if __name__ == "__main__":

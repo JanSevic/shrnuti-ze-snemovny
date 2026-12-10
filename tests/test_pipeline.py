@@ -7,7 +7,7 @@ import subprocess
 import sys
 import threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -63,7 +63,7 @@ def built(tmp_path_factory):
     site = tmp / "psp"
     fake_psp.build(site)
     port = _free_port()
-    srv = ThreadingHTTPServer(("127.0.0.1", port), partial(SimpleHTTPRequestHandler, directory=str(site)))
+    srv = ThreadingHTTPServer(("127.0.0.1", port), partial(fake_psp.Handler, directory=str(site)))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     # falešný `claude` – vrací shrnutí pro všechny skupiny v promptu
@@ -76,6 +76,14 @@ def built(tmp_path_factory):
         "prompt = sys.stdin.read()\n"
         "ids = re.findall(r'<skupina id=\"(g\\d+)\"', prompt)\n"
         "res = {i: ['Shrnutí bodu ' + i + '.', 'Druhá odrážka.'] for i in ids}\n"
+        "for i, n in re.findall(r'<navrh id=\"(t\\d+)\"[^>]*pocet_odrazek=\"(\\d+)\"', prompt):\n"
+        "    res[i] = ['Odrážka %d návrhu.' % k for k in range(int(n))]\n"
+        "for i in re.findall(r'<pn id=\"(\\d+)\"', prompt):\n"
+        "    res[i] = {'shrnuti': ['Mění návrh ' + i + '.'], 'souvislost': 'nesouvisí' if i == '502' else 'souvisí',\n"
+        "              'duvod': 'Návrh zavádí bonus, tisk upravuje mýto.' if i == '502' else '', 'autori': []}\n"
+        "print(json.dumps({'type':'rate_limit_event','rate_limit_info':{'unifiedWindows':{\n"
+        "    'five_hour':{'utilization':0.1,'resetsAt':4102444800,'status':'allowed'},\n"
+        "    'seven_day':{'utilization':0.05,'resetsAt':4102444800,'status':'allowed'}}}}))\n"
         "print(json.dumps({'type':'result','is_error':False,'result':'```json\\n'+json.dumps(res, ensure_ascii=False)+'\\n```'}))\n"
     )
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
@@ -204,3 +212,40 @@ def test_photos(built):
     assert load(dist / "data" / "9" / "fotky.json") == [101]  # 102 má foto=1, ale soubor chybí
     assert (dist / "data" / "9" / "foto" / "101.jpg").read_bytes().startswith(b"\xff\xd8")
     assert load(dist / "data" / "7" / "fotky.json") == []
+
+
+def test_navrhy_data(built):
+    dist, state = built
+    novak = load(dist / "data" / "9" / "n" / "101.json")
+    assert [z["id"] for z in novak["zakony"]] == ["t10"]
+    z = novak["zakony"][0]
+    assert z["predlozeno"] == "2023-05-10" and [p["id"] for p in z["predkladatele"]] == [101, 102]
+    assert ["Organizace", "Poslanecká sněmovna"] in z["meta"] and z["mimo"] == []  # Sněmovna se nezvýrazňuje
+    pn = novak["pn"][0]
+    assert pn["id"] == "sd501" and pn["datum"] == "2023-09-05" and pn["popis"] == "Snížení rychlosti v tunelech"
+    assert pn["prednesen"] == "10/3"  # číslo SD je v souhrnném tisku 10/3
+    svob = load(dist / "data" / "9" / "n" / "102.json")
+    assert [z["id"] for z in svob["zakony"]] == ["t10"]
+    p2 = svob["pn"][0]
+    assert p2["datum"] == "2023-10-02" and p2["prednesen"] is None  # datum ze stránky SD (záloha)
+    assert {m[0] for m in p2["mimo"]} == {"Organizace", "Autor"}
+    ministr = load(dist / "data" / "9" / "n" / "200.json")
+    assert ministr["zakony"][0]["vladni"] and ministr["zakony"][0]["mimo"] == []  # u vládních se nezvýrazňuje
+    assert load(dist / "data" / "9" / "o" / "101.json")["navrhy"] == {"zakony": 1, "pn": 1}
+    assert not (dist / "data" / "9" / "n" / "103.json").exists()
+    assert (state / "work" / "navrhy.json.gz").exists()
+
+
+def test_navrhy_summaries(built):
+    dist, state = built
+    s = load(dist / "data" / "9" / "nsum" / "101.json")
+    assert s["t10"]["s"] == "ok" and len(s["t10"]["b"]) == 3  # krátká důvodová zpráva → 3 odrážky
+    assert s["sd501"] == {"s": "ok", "b": ["Mění návrh 501."], "souvislost": "souvisí"}
+    s2 = load(dist / "data" / "9" / "nsum" / "102.json")
+    assert s2["sd502"]["souvislost"] == "nesouvisí" and s2["sd502"]["duvod"].startswith("Návrh zavádí")
+    assert load(dist / "data" / "9" / "nsum" / "200.json")["t11"]["s"] == "ok"
+    status = load(dist / "data" / "summary-status.json")
+    assert status["navrhy"] == {"zakony_ok": 2, "pn_ok": 2}
+    beh = status["posledni_beh"]
+    assert beh["limit"]["pet_hodin"] == 0.1 and beh["fronty"]["navrhy"]["nova"] == 4
+    assert (state / "navrhy-summaries.jsonl.gz").exists() and (state / "limit.json").exists()

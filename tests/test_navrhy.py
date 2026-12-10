@@ -1,0 +1,147 @@
+"""Návrhy: limit předplatného, společná fronta, metadata, kontrola shrnutí."""
+
+from pipeline import claude, config, dokumenty, navrhy
+from pipeline import navrhy_shrnuti as NS
+
+DAY = 86400
+
+
+def limit_at(tmp_path, now, reset, seven, five=0.2, state=None):
+    p = tmp_path / "limit.json"
+    if state is not None:
+        import json
+
+        p.write_text(json.dumps(state))
+    lim = claude.Limit(p, now=lambda: now)
+    lim.observe({"unifiedWindows": {"five_hour": {"utilization": five, "status": "allowed"},
+                                    "seven_day": {"utilization": seven, "resetsAt": reset, "status": "allowed"}}})
+    return lim
+
+
+def test_limit_weekly_share_grows_with_elapsed_days(tmp_path):
+    reset = 1_000_000_000
+    # první noc okna: strop 50 % × 1/7
+    lim = limit_at(tmp_path, reset - 6.9 * DAY, reset, 0.30)
+    assert abs(lim.cap() - 0.5 / 7) < 0.01
+    lim.observe({"unifiedWindows": {"seven_day": {"utilization": 0.33, "resetsAt": reset}}})
+    assert lim.automat == 0.03 and lim.stop_reason() is None
+    lim.observe({"unifiedWindows": {"seven_day": {"utilization": 0.38, "resetsAt": reset}}})
+    assert "týdenní podíl" in lim.stop_reason()
+    lim.save()
+    # další noc: přenese se spotřebovaný podíl, strop je vyšší
+    lim2 = limit_at(tmp_path, reset - 5.9 * DAY, reset, 0.50, state=None)
+    assert lim2.automat == 0.08 and lim2.stop_reason() is None
+
+
+def test_limit_last_two_nights_until_full(tmp_path):
+    reset = 1_000_000_000
+    lim = limit_at(tmp_path, reset - 1.5 * DAY, reset, 0.90, state={"okno": reset, "automat": 0.9})
+    assert lim.cap() is None and lim.stop_reason() is None
+    lim.observe({"unifiedWindows": {"seven_day": {"utilization": 1.0, "resetsAt": reset}}})
+    assert "týdenní limit" in lim.stop_reason()
+
+
+def test_limit_new_window_resets_share_and_five_hour_stops(tmp_path):
+    reset = 1_000_000_000
+    lim = limit_at(tmp_path, reset - 6 * DAY, reset, 0.05, five=1.0, state={"okno": reset - 7 * DAY, "automat": 0.5})
+    assert lim.automat == 0.0
+    assert "pětihodinový" in lim.stop_reason()
+    lim.observe({"unifiedWindows": {"five_hour": {"utilization": 0.5, "status": "rejected"}}})
+    assert "odmítl" in lim.stop_reason()
+
+
+class FakeQueue:
+    def __init__(self, nazev, dates, cost=1.0):
+        self.nazev, self.dates, self.cost, self.stats, self.done = nazev, sorted(dates), cost, {}, []
+
+    def hlava(self):
+        return self.dates[-1] if self.dates else None
+
+    def krok(self):
+        self.done.append(self.dates.pop())
+        return self.cost
+
+    def uloz(self):
+        pass
+
+
+def test_run_newest_first_and_ties_split_by_spending(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "SUMMARY_MAX_CALLS", 100)
+    order = []
+    a = FakeQueue("projevy", ["2026-01-01", "2026-03-01", "2026-03-01", "2026-03-01"], cost=1.0)
+    b = FakeQueue("navrhy", ["2026-02-01", "2026-03-01", "2026-03-01"], cost=2.0)
+    for q in (a, b):
+        orig = q.krok
+        q.krok = lambda orig=orig, q=q: (order.append(q.nazev), orig())[1]
+    info = claude.run([a, b], claude.Limit(tmp_path / "l.json"))
+    assert info["volani"] == 7 and info["duvod_konce"] is None
+    # 1. 3.: projevy (0) → návrhy (0 < 1) → projevy (1 < 2) → projevy (2 = 2, první v pořadí) → návrhy; pak 1. 2., 1. 1.
+    assert order == ["projevy", "navrhy", "projevy", "projevy", "navrhy", "navrhy", "projevy"]
+
+
+def test_run_stops_on_limit(tmp_path):
+    lim = claude.Limit(tmp_path / "l.json")
+    lim.five = 1.0
+    a = FakeQueue("projevy", ["2026-01-01"])
+    info = claude.run([a], lim)
+    assert info["volani"] == 0 and "pětihodinový" in info["duvod_konce"]
+
+
+def test_mimo_snemovnu():
+    meta = [["Autor", "Jan Novák"], ["Organizace", "Ministerstvo financí"], ["Naposledy upravil(a)", "Petr | ARROWS"],
+            ["Organizace", "Poslanecký klub ODS"], ["Správce", "MF"], ["Organizace", "Microsoft"]]
+    out = dokumenty.mimo_snemovnu(meta)
+    assert out == [["Organizace", "Ministerstvo financí", "úřad"], ["Naposledy upravil(a)", "Petr | ARROWS", "firma či organizace"],
+                   ["Správce", "MF", "úřad"]]
+
+
+def test_sd_numbers_and_ppn():
+    assert navrhy.sd_numbers("C.1. (SD 3118) a C.2. (SD 3119, 3120) a SD3121") == {3118, 3119, 3120, 3121}
+    html = ('<div id="main-content"><table><tr><td><b>Číslo</b></td></tr><tr><td><b>461</b></td>'
+            '<td><a href="historie.sqw?t=94&amp;o=10">94</a></td><td>Rozpočet</td>'
+            '<td><a href="https://www.psp.cz/sqw/text/orig2.sqw?idd=1">a.docx</a></td><td>Popis</td>'
+            '<td>3. 3. 2026 11:00:34</td></tr><tr><td><b>9</b></td><td><a href="historie.sqw?t=5&amp;o=9">5</a></td>'
+            '<td>x</td><td></td><td></td><td>1. 1. 2022</td></tr></table></div>')
+    rows = navrhy.parse_ppn(html, "https://www.psp.cz/sqw/ppn.sqw?id=1", 10)
+    assert list(rows) == [461] and rows[461]["datum"] == "2026-03-03" and rows[461]["ct"] == 94
+    assert rows[461]["soubor"][1] == "a.docx"
+
+
+def test_split_and_bullet_count():
+    ls = ["Čl. I", "Text.", "Důvodová zpráva", "Obecná část", "Důvod " * 3000, "Zvláštní část", "K čl. I", "x"]
+    par, ob, zv = NS.split_navrh(ls)
+    assert par == ["Čl. I", "Text."] and ob[0] == "Obecná část" and zv[0] == "Zvláštní část"
+    assert [NS.pocet_odrazek(n) for n in (100, 2500, 7999, 19999, 50000)] == [3, 6, 6, 8, 10]
+    text, zakony = NS.pn_text("Změna.\nOdůvodnění.\nPlatné znění dotčených ustanovení zákona č. 1/2000 Sb.\n§ 1")
+    assert text == "Změna.\nOdůvodnění." and len(zakony) == 1
+
+
+def test_fill_dates():
+    pns = [{"obd": 10, "cislo": 1, "datum": "2026-01-01"}, {"obd": 10, "cislo": 2, "datum": ""},
+           {"obd": 10, "cislo": 3, "datum": "2026-02-01"}, {"obd": 9, "cislo": 1, "datum": ""},
+           {"obd": 9, "cislo": 2, "datum": "2022-01-01"}]
+    NS.fill_dates(pns)
+    assert [p["datum"] for p in pns] == ["2026-01-01", "2026-01-01", "2026-02-01", "2022-01-01", "2022-01-01"]
+
+
+def test_bill_retry_on_wrong_count_and_long_bullets(tmp_path, monkeypatch):
+    monkeypatch.setattr(NS, "STORE", tmp_path / "s.jsonl.gz")
+    work = {"tisky": [{"id": "10-t5", "obd": 10, "ct": 5, "vladni": False, "zakon": True, "nazev": "N", "uplny_nazev": "",
+                       "predlozeno": "2026-01-01", "navrhovatel": "", "predkladatele": ["A B"], "shrnout": True,
+                       "osoby": [1], "text": "Čl. I\nZměna.\nDůvodová zpráva\nObecná část\nDůvod."}], "pn": []}
+    answers = iter(['{"t5": ["' + "slovo " * 40 + '"]}', '{"t5": ["Jedna.", "Dvě.", "Tři."]}'])
+    prompts = []
+
+    def fake_call(prompt, system, model, effort=None):
+        prompts.append(prompt)
+        return next(answers), 0.5
+
+    monkeypatch.setattr(claude, "call", fake_call)
+    q = NS.NavrhyFronta(work, {})
+    assert q.hlava() == "2026-01-01"
+    q.krok()
+    assert q.stats["opakovani"] == 1 and q.hlava() == "2026-01-01"
+    q.krok()
+    assert "<oprava>" in prompts[1] and "bylo 1 odrážek místo požadovaných 3" in prompts[1]
+    assert q.entries()[(10, 1)]["t5"] == {"s": "ok", "b": ["Jedna.", "Dvě.", "Tři."]}
+    assert q.hlava() is None

@@ -1,0 +1,272 @@
+"""Volání Claude Code CLI, hlídání limitu předplatného a společná fronta shrnutí.
+
+Claude CLI s `--output-format stream-json --verbose` vypisuje po řádcích události;
+`rate_limit_event` nese čerpání předplatného: `unifiedWindows.five_hour` a `seven_day`
+s `utilization` (0–1, po 1 %), `resetsAt` (unixový čas konce okna) a `status`.
+
+Rozpočet (rozhodnutí autora 10. 12. 2026):
+- pětihodinový limit smí noční běh vyčerpat celý;
+- týdenní limit: shrnutí smí na začátku týdenního okna spotřebovat jen tolik, aby za celý
+  týden vzala SUMMARY_WEEK_SHARE (50 %), rozloženo po dnech; poslední dvě noci před koncem
+  okna se čerpá agresivně až do 100 % (zbytek limitu by propadl);
+- podíl shrnutí se počítá z přírůstků `seven_day.utilization` během běhů a ukládá se
+  v state/limit.json (spolu s koncem okna, ke kterému patří).
+
+Fronta: projevy i návrhy se zpracovávají od nejnovějších (podle data); při stejném datu
+dostane přednost ta fronta, která v tomto běhu zatím spotřebovala méně (měřeno cenou
+v přepočtu na API, která je jemnější než procenta limitu) – tedy zhruba 50 : 50.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from collections import defaultdict
+from pathlib import Path
+from typing import Protocol
+
+from . import config
+
+log = logging.getLogger(__name__)
+
+WEEK = 7 * 86400
+
+
+class StopSummaries(Exception):
+    """Vyčerpaný limit předplatného nebo neopravitelná chyba – ukončit běh."""
+
+
+# ---------------------------------------------------------------------------
+# Limit předplatného
+
+
+class Limit:
+    def __init__(self, path: Path | None = None, now=time.time):
+        self.path = path or config.STATE_DIR / "limit.json"
+        self.now = now
+        self.state: dict = {}
+        if self.path.exists():
+            try:
+                self.state = json.loads(self.path.read_text("utf-8"))
+            except (OSError, ValueError):
+                self.state = {}
+        self.five: float | None = None
+        self.seven: float | None = None
+        self.reset7: float | None = None
+        self.blocked: str | None = None
+        self._last7: float | None = None
+        self.run_start7: float | None = None
+
+    @property
+    def automat(self) -> float:
+        """Podíl týdenního limitu, který v aktuálním okně spotřebovala shrnutí (0–1)."""
+        return float(self.state.get("automat") or 0.0)
+
+    def observe(self, info: dict) -> None:
+        """Zpracuje `rate_limit_info` z události rate_limit_event."""
+        wins = info.get("unifiedWindows") or {}
+        five, seven = wins.get("five_hour") or {}, wins.get("seven_day") or {}
+        for w in (five, seven):
+            st = w.get("status")
+            if st and st not in ("allowed", "allowed_warning"):
+                self.blocked = st
+        if info.get("status") == "rejected":
+            self.blocked = "rejected"
+        if five.get("utilization") is not None:
+            self.five = float(five["utilization"])
+        if seven.get("utilization") is None:
+            return
+        u7 = float(seven["utilization"])
+        reset = seven.get("resetsAt")
+        if reset:
+            reset = float(reset)
+            okno = self.state.get("okno")
+            if okno is None or abs(reset - float(okno)) > 6 * 3600:  # nové týdenní okno
+                self.state = {"okno": reset, "automat": 0.0}
+                self._last7 = None
+            self.reset7 = reset
+        if self._last7 is not None and u7 > self._last7:
+            self.state["automat"] = round(self.automat + (u7 - self._last7), 4)
+        if self.run_start7 is None:
+            self.run_start7 = u7
+        self._last7 = u7
+        self.seven = u7
+
+    def cap(self) -> float | None:
+        """Povolený podíl shrnutí v týdenním okně pro tuto noc; None = čerpat až do limitu."""
+        if self.reset7 is None:
+            return None
+        left_h = (self.reset7 - self.now()) / 3600
+        if left_h <= config.SUMMARY_AGGRESSIVE_HOURS:
+            return None
+        elapsed_days = max(0.0, 7 - left_h / 24)
+        return config.SUMMARY_WEEK_SHARE * min(1.0, (elapsed_days + 1) / 7)
+
+    def stop_reason(self) -> str | None:
+        if self.blocked:
+            return f"limit předplatného odmítl další volání ({self.blocked})"
+        if self.five is not None and self.five >= config.SUMMARY_FIVE_HOUR_MAX:
+            return f"vyčerpán pětihodinový limit ({self.five:.0%})"
+        if self.seven is not None and self.seven >= config.SUMMARY_SEVEN_DAY_MAX:
+            return f"vyčerpán týdenní limit ({self.seven:.0%})"
+        c = self.cap()
+        if c is not None and self.automat >= c:
+            return f"týdenní podíl shrnutí na tuto noc vyčerpán ({self.automat:.0%} z povolených {c:.0%})"
+        return None
+
+    def summary(self) -> dict:
+        c = self.cap()
+        return {
+            "pet_hodin": self.five,
+            "tyden": self.seven,
+            "tyden_na_zacatku_behu": self.run_start7,
+            "tyden_shrnuti": self.automat,
+            "tyden_strop_shrnuti": None if c is None else round(c, 3),
+            "konec_okna": self.reset7,
+        }
+
+    def save(self) -> None:
+        if not self.state:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.state), "utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Volání CLI
+
+
+USAGE: dict = defaultdict(float)
+_TOOLS_ARGS: list[str] | None = None
+LIMIT: Limit | None = None  # nastaví run(); volání mimo frontu limit jen nesledují
+
+
+def call(prompt: str, system: str, model: str, effort: str | None = None) -> tuple[str, float]:
+    """Jedno volání Claude; vrací (text odpovědi, cena v přepočtu na API)."""
+    global _TOOLS_ARGS
+    exe = shutil.which("claude")
+    if not exe:
+        raise StopSummaries("Příkaz `claude` není nainstalovaný (npm i -g @anthropic-ai/claude-code)")
+    base = [exe, "-p", "--output-format", "stream-json", "--verbose", "--model", model, "--max-turns", "1",
+            "--system-prompt", system] + (["--effort", effort] if effort else [])
+    variants = [_TOOLS_ARGS] if _TOOLS_ARGS is not None else [
+        ["--tools", ""],
+        ["--disallowedTools", "Bash,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task,TodoWrite"],
+    ]
+    last_err = ""
+    for extra in variants:
+        with tempfile.TemporaryDirectory() as cwd:  # prázdný adresář – žádný CLAUDE.md, žádné soubory
+            proc = subprocess.run(base + extra, input=prompt, capture_output=True, text=True, timeout=1800, cwd=cwd)
+        out, err = proc.stdout, proc.stderr.strip()
+        if proc.returncode != 0 and re.search(r"unknown option|unknown argument|error: option", err, re.I):
+            last_err = err
+            continue
+        _TOOLS_ARGS = extra
+        payload = None
+        for line in out.splitlines():
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if ev.get("type") == "rate_limit_event" and LIMIT is not None:
+                LIMIT.observe(ev.get("rate_limit_info") or {})
+            elif ev.get("type") == "result":
+                payload = ev
+        if payload is None:
+            payload = {"is_error": True, "result": (out.strip()[-500:] or err)}
+        result = str(payload.get("result") or "")
+        for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+            USAGE[k] += int((payload.get("usage") or {}).get(k) or 0)
+        cost = float(payload.get("total_cost_usd") or 0)
+        USAGE["cost_usd"] = round(USAGE["cost_usd"] + cost, 4)
+        if payload.get("is_error") or proc.returncode != 0:
+            msg = result or err
+            # 401/403 = token, 404 = model není dostupný, 429 = limit – další volání nemají smysl
+            if payload.get("api_error_status") in (401, 403, 404, 429) or re.search(
+                r"usage limit|limit reached|rate.?limit|quota|overloaded|credit balance|authenticat|log ?in|invalid.*(token|api key)|oauth",
+                msg, re.I,
+            ):
+                raise StopSummaries(f"Claude odmítl požadavek: {msg[:300]}")
+            raise RuntimeError(f"Claude vrátil chybu: {msg[:300]}")
+        return result, cost
+    raise StopSummaries(f"Nepodařilo se spustit Claude CLI: {last_err[:300]}")
+
+
+def parse_json(text: str):
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < 0:
+        raise ValueError("Odpověď neobsahuje JSON")
+    return json.loads(text[start: end + 1])
+
+
+# ---------------------------------------------------------------------------
+# Společná fronta
+
+
+class Fronta(Protocol):
+    nazev: str
+    stats: dict
+
+    def hlava(self) -> str | None:
+        """Datum (ISO) další úlohy; None = fronta je prázdná."""
+
+    def krok(self) -> float:
+        """Provede jednu úlohu (jedno volání Claude); vrací její cenu."""
+
+    def uloz(self) -> None:
+        """Uloží hotová shrnutí."""
+
+
+def run(fronty: list[Fronta], limit: Limit) -> dict:
+    """Střídá fronty od nejnovějších úloh, dokud nedojde práce, limit, strop volání nebo čas."""
+    global LIMIT
+    LIMIT = limit
+    t0 = time.monotonic()
+    calls = 0
+    spent = defaultdict(float)
+    reason = None
+    try:
+        while True:
+            akt = [f for f in fronty if f.hlava() is not None]
+            if not akt:
+                break
+            if calls >= config.SUMMARY_MAX_CALLS:
+                reason = "dosažen strop počtu volání"
+                break
+            if (time.monotonic() - t0) / 60 > config.SUMMARY_MAX_MINUTES:
+                reason = "dosažen časový strop"
+                break
+            reason = limit.stop_reason()
+            if reason:
+                break
+            newest = max(f.hlava()[:10] for f in akt)
+            f = min((f for f in akt if f.hlava()[:10] == newest), key=lambda f: spent[f.nazev])
+            spent[f.nazev] += f.krok()
+            calls += 1
+            if calls % 10 == 0:
+                for x in fronty:
+                    x.uloz()
+                limit.save()
+                log.info("Shrnutí: %d volání, %s; limit %s", calls,
+                         {x.nazev: dict(x.stats) for x in fronty}, limit.summary())
+    except StopSummaries as exc:
+        reason = str(exc)
+        log.warning("Shrnování ukončeno: %s", exc)
+    finally:
+        for x in fronty:
+            x.uloz()
+        limit.save()
+        LIMIT = None
+    return {
+        "volani": calls,
+        "duvod_konce": reason,
+        "fronty": {x.nazev: dict(x.stats) | {"cena_usd": round(spent[x.nazev], 3)} for x in fronty},
+        "limit": limit.summary(),
+        "tokeny": dict(USAGE),
+    }

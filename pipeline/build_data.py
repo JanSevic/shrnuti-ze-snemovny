@@ -623,8 +623,10 @@ def build(dist: Path | None = None, only_periods: set[int] | None = None) -> Non
         infos.append(build_period(period, people, schuze_tab, bods, steno_meta, dist, work))
     infos.sort(key=lambda i: i["num"], reverse=True)
     from .photos import sync_photos  # import až zde kvůli cyklu (photos používá write_json)
+    from . import navrhy
 
     sync_photos(people, dist, only_periods)
+    navrhy.build(people, dist, work, {i["num"] for i in infos})
     if fetch.stats["skipped_outage"]:
         log.warning(
             "psp.cz bylo během běhu nedostupné: %d požadavků přeskočeno, %d souborů použito ze starší cache",
