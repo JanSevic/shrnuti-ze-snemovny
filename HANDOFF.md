@@ -267,6 +267,19 @@ web běží, noční běh funguje. Aktuální stav:
   **Model:** autor předpokládal Opus; shrnutí projevů běží na Sonnetu (rozhodnutí z 11/2026,
   viz výše). Pro návrhy test obou: `scripts/probe_shrnuti.py sonnet,opus …` přes diag workflow
   s `claude=ano` (předá token předplatného; jen na větvi `navrhy`).
+  **Rozhodnutí autora 10. 12. 2026** (po kontrole testu, `docs/kontrola-shrnuti-navrhu-2026-12-10.md`):
+  model **Opus, úsilí high** (nejméně věcných chyb; medium jen o ~6 % levnější a horší);
+  posílat **celý návrh** – paragrafové znění i celou důvodovou zprávu – jen se stropem proti
+  přetečení (`CELKEM_MAX` 55 000 slov ≈ 175 tis. tokenů; zkracuje se nejdřív zvláštní část);
+  **pevný počet odrážek** spočítaný v kódu a předaný modelu (zatím podle délky důvodové zprávy:
+  < 2 500 slov 3, < 8 000 6, < 20 000 8, jinak 10 – kalibrace na 6 tiscích, technický návrh);
+  **odrážka nejvýš 35 slov**; **přílepek přesně podle Ústavního soudu** (Pl. ÚS 41/23):
+  PN, který nemá úzký vztah k předmětu ani k účelu původního návrhu – rozhoduje téma, ne
+  měněný zákon. Plné texty nálezů z usoud.cz zatím nepřečteny (přístup z cloudu blokován
+  kontrolou oprávnění), definice je ze shrnutí (zakonyprolidi.cz, mezisoudy.cz).
+  Otevřené: celý návrh + Opus zvýší spotřebu na volání (velké vládní návrhy ~3× vstup) –
+  dělení nočního limitu 50/50 podle počtu volání nestačí, protože noční běh projevů už bere
+  ~96 % pětihodinového limitu.
   *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
   - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
     id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,

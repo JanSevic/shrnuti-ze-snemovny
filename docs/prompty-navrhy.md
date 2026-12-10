@@ -1,6 +1,9 @@
 # Návrh promptů: shrnutí návrhů zákonů a pozměňovacích návrhů (koncept k odladění)
 
-Stav: **3. verze po připomínkách autora** (9. 12. 2026), zatím neimplementováno.
+Stav: **4. verze** (10. 12. 2026) – platné znění promptů je v `scripts/probe_shrnuti.py`
+(PROMPT_ZAKON, PROMPT_PN); níže je 3. verze s historií. Změny ve 4. verzi: celý návrh na vstupu,
+pevný počet odrážek z kódu, max. 35 slov na odrážku, zdroje (paragrafové znění má přednost),
+přílepek podle Pl. ÚS 41/23. Zatím neimplementováno v pipeline.
 Testovací běh se Sonnetem a Opusem: `scripts/probe_shrnuti.py` (workflow Diagnostika, `claude=ano`).
 Ukázková shrnutí na konci jsou **moje simulace** podle tohoto promptu (ne výstup modelu
 Sonnet, který poběží v nočním běhu). Skutečný test na Sonnetu stojí pár volání – až po souhlasu.
