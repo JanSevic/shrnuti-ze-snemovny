@@ -293,7 +293,8 @@ web běží, noční běh funguje. Aktuální stav:
   ideálně vyčerpat celý; na začátku týdenního okna čerpat tak, aby samotná shrnutí za týden
   spotřebovala 50 %, ke konci okna čerpat agresivněji (zbytek). Návrh mechanismu viz odpověď
   10. 12. (sledovat podíl automatu přes rozdíly `seven_day.utilization`, ke konci okna strop
-  na celkové čerpání); dělení projevy/návrhy zatím 50/50 podle spotřebovaného limitu – potvrdit.
+  na celkové čerpání). **Dělení projevy/návrhy** (autor 10. 12.): v první řadě **novější první**
+  napříč oběma frontami; při stejné novosti (stejné datum) 50/50 podle spotřebovaného limitu.
   *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
   - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
     id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,
