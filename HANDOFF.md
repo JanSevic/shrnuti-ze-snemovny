@@ -280,6 +280,13 @@ web běží, noční běh funguje. Aktuální stav:
   Otevřené: celý návrh + Opus zvýší spotřebu na volání (velké vládní návrhy ~3× vstup) –
   dělení nočního limitu 50/50 podle počtu volání nestačí, protože noční běh projevů už bere
   ~96 % pětihodinového limitu.
+  *Zjištěno 10. 12.* (`scripts/probe_limit.py`): Claude CLI s `--output-format stream-json --verbose`
+  vrací událost `rate_limit_event` s čerpáním předplatného – `unifiedWindows.five_hour.utilization`
+  a `seven_day.utilization` (0–1, po 1 %), `resetsAt`, `status`. Rozpočet lze tedy hlídat přímo
+  v procentech limitu, ne v přepočtu na API (autor používá předplatné, ne API). Kontextové okno
+  modelů je 1 mil. tokenů (strop `CELKEM_MAX` je jen pojistka). Autor souhlasí s posíláním PN
+  po tiscích (kontext tisku jednou na dávku). Pozn.: noční běh projevů bere víc, protože autor
+  zvýšil strop volání, aby lépe využil limit Max.
   *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
   - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
     id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,
