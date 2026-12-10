@@ -2,7 +2,7 @@ name: Noční zpracování a nasazení
 
 # Tři úlohy, každá s vlastním časovým limitem:
 #   data      stažení a zpracování dat z psp.cz (s časovým rozpočtem stahování)
-#   summaries shrnutí projevů přes Claude (vlastní strop volání a času)
+#   summaries shrnutí projevů a návrhů přes Claude (hlídá limit předplatného, strop volání a času)
 #   site      fulltextový index a nasazení webu – proběhne vždy, když jsou data,
 #             i když shrnování selže nebo se přeskočí
 
@@ -113,7 +113,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      SUMMARY_MAX_CALLS: ${{ inputs.max_calls || vars.SUMMARY_MAX_CALLS || '105' }}
+      SUMMARY_MAX_CALLS: ${{ inputs.max_calls || vars.SUMMARY_MAX_CALLS || '1000' }}
       SUMMARY_MAX_MINUTES: ${{ vars.SUMMARY_MAX_MINUTES || '180' }}
       SUMMARY_MODEL: ${{ vars.SUMMARY_MODEL || 'sonnet' }}
     steps:
@@ -142,12 +142,14 @@ jobs:
         run: |
           mkdir -p state
           if gh release view state >/dev/null 2>&1; then
-            gh release download state -p summaries.jsonl.gz -D state --clobber || true
+            for f in summaries.jsonl.gz navrhy-summaries.jsonl.gz limit.json; do
+              gh release download state -p "$f" -D state --clobber || echo "$f zatím není"
+            done
           else
             echo "Release 'state' zatím neexistuje – první běh."
           fi
 
-      - name: Shrnutí projevů
+      - name: Shrnutí projevů a návrhů
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: python -m pipeline summarize
@@ -155,11 +157,12 @@ jobs:
       - name: Uložení shrnutí do GitHub Release
         if: always()
         run: |
-          [ -f state/summaries.jsonl.gz ] || exit 0
+          files=$(ls state/summaries.jsonl.gz state/navrhy-summaries.jsonl.gz state/limit.json 2>/dev/null || true)
+          [ -n "$files" ] || exit 0
           gh release view state >/dev/null 2>&1 || \
             gh release create state --title "Stav zpracování (neměnit ručně)" \
-              --notes "Automaticky udržovaný soubor s hotovými shrnutími projevů." --prerelease
-          gh release upload state state/summaries.jsonl.gz --clobber
+              --notes "Automaticky udržované soubory s hotovými shrnutími projevů a návrhů a čerpáním limitu." --prerelease
+          gh release upload state $files --clobber
 
       - name: Předání stavu shrnování
         if: always()
@@ -201,7 +204,9 @@ jobs:
       - name: Stažení uložených shrnutí
         run: |
           mkdir -p state
-          gh release download state -p summaries.jsonl.gz -D state --clobber 2>/dev/null || echo "Zatím žádná shrnutí."
+          for f in summaries.jsonl.gz navrhy-summaries.jsonl.gz; do
+            gh release download state -p "$f" -D state --clobber 2>/dev/null || echo "$f: zatím žádná shrnutí."
+          done
 
       - name: Zápis shrnutí pro web
         run: python -m pipeline write-sums

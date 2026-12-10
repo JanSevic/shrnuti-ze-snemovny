@@ -261,6 +261,7 @@ async function renderPerson(num, id, tab, key) {
   const tabs = [];
   if (d.poslanec) tabs.push(["hlasovani", "Hlasování"]);
   tabs.push(["projevy", "Projevy"], ["shrnuti", "Shrnutí"]);
+  if (d.navrhy && (d.navrhy.zakony || d.navrhy.pn)) tabs.push(["navrhy", "Návrhy"]);
   tabs.push(["statistiky", "Statistiky"]);
   if (info.has_speeches) tabs.push(["hledat", "Hledat"]);
   if (!tab || !tabs.some(([k]) => k === tab)) tab = tabs[0][0];
@@ -332,6 +333,7 @@ async function renderPerson(num, id, tab, key) {
   if (tab === "hlasovani") await renderVotes(el, num, d);
   else if (tab === "projevy") await renderSpeeches(el, num, d, key);
   else if (tab === "shrnuti") await renderSummaries(el, num, d);
+  else if (tab === "navrhy") await renderProposals(el, num, d);
   else if (tab === "statistiky") renderStats(el, d, info);
   else if (tab === "hledat") renderSearch(el, { num, osoba: id, name: d.name, pohlavi: d.pohlavi });
 }
@@ -598,6 +600,97 @@ async function renderSummaries(el, num, d) {
   el.querySelector("#f-text").oninput = (e) => ((st.text = e.target.value), (st.limit = 50), draw());
   el.querySelector("#f-chair").onchange = (e) => ((st.hideChair = e.target.checked), draw());
   el.querySelector("#more").onclick = () => ((st.limit += 50), draw());
+  draw();
+}
+
+// ---------------------------------------------------------------- návrhy
+
+const FLAG_NOTE =
+  "Údaje zapsal do souboru textový editor. Jsou vodítko, ne důkaz: soubor mohl vzniknout ze staršího dokumentu nebo na cizím počítači.";
+const PRILEPEK_NOTE =
+  "Automatické posouzení obsahu podle kritéria Ústavního soudu (nález Pl. ÚS 41/23: pozměňovací návrh, který nemá úzký vztah k předmětu ani k účelu projednávaného návrhu). Nejde o rozhodnutí o ústavnosti.";
+
+function fileMetaHTML(x) {
+  let html = "";
+  if (x.mimo?.length)
+    html += `<p class="flag"><strong>Údaje ze souboru ukazují mimo Sněmovnu:</strong> ${x.mimo
+      .map(([label, value, druh]) => `${esc(label)} „${esc(value)}“ (${esc(druh)})`)
+      .join("; ")}. <span class="meta">${FLAG_NOTE}</span></p>`;
+  if (x.meta?.length)
+    html += `<details class="filemeta"><summary>Údaje ze souboru${x.soubor ? ` ${esc(x.soubor)}` : ""}</summary>
+      <dl>${x.meta.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>
+      <p class="meta">${FLAG_NOTE}</p></details>`;
+  else if (x.soubor) html += `<p class="meta">Soubor ${esc(x.soubor)} neobsahuje žádné údaje o autorovi ani organizaci.</p>`;
+  return html;
+}
+
+function proposalSummaryHTML(s, hasText) {
+  if (s?.s === "ok") return `<ul>${s.b.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`;
+  if (s?.s === "notext" || !hasText)
+    return `<p class="state">Text návrhu se nepodařilo načíst, shrnutí proto chybí. Text najdete na psp.cz.</p>`;
+  return `<p class="state">Shrnutí zatím není hotové – vytváří se postupně při nočním zpracování.</p>`;
+}
+
+async function renderProposals(el, num, d) {
+  const [n, sums] = await Promise.all([getJSON(`data/${num}/n/${d.id}.json`), getJSON(`data/${num}/nsum/${d.id}.json`)]);
+  if (!n || (!n.zakony.length && !n.pn.length)) {
+    el.innerHTML = `<p class="note">V tomto období nepodal${d.pohlavi === "M" ? "" : "a"} žádný návrh zákona ani písemný pozměňovací návrh.</p>`;
+    return;
+  }
+  const S = sums || {};
+  const key = `navrhy-${num}-${d.id}`;
+  const st = (ui[key] ||= { limit: 30 });
+  const others = (z) => z.predkladatele.filter((p) => p.id !== d.id);
+  const zakonHTML = (z) => {
+    const o = others(z);
+    const who = z.vladni
+      ? `Vládní návrh${z.predkladatele.length ? ` · za vládu ${z.predkladatele.map((p) => esc(p.name)).join(", ")}` : ""}`
+      : o.length
+        ? `Spolu s: ${o.map((p) => `<a href="#/${num}/o/${p.id}">${esc(p.name)}</a>`).join(", ")}`
+        : "";
+    return `<section class="group summary"><header><div class="label">${fmtDate(z.predlozeno)} · sněmovní tisk ${z.ct}${
+      z.vladni ? " · vládní návrh zákona" : ""
+    }</div><h3>${esc(z.nazev)}</h3></header>
+      ${z.uplny_nazev ? `<p class="meta">${esc(z.uplny_nazev)}</p>` : ""}
+      ${who ? `<p class="meta">${who}</p>` : ""}
+      ${proposalSummaryHTML(S[z.id], z.text)}
+      ${fileMetaHTML(z)}
+      <div class="links"><a href="${esc(z.url)}" target="_blank" rel="noopener"><strong>Průběh projednávání na psp.cz ↗</strong></a>${
+        z.soubor_url ? `<a href="${esc(z.soubor_url)}" target="_blank" rel="noopener">Text návrhu ↗</a>` : ""
+      }</div></section>`;
+  };
+  const pnHTML = (p) => {
+    const s = S[p.id];
+    const souv = s?.souvislost;
+    const prilepek =
+      souv === "nesouvisí" || souv === "sporné"
+        ? `<p class="flag"><strong>Možný přílepek${souv === "sporné" ? " (sporné)" : ""}:</strong> ${esc(s.duvod || "")} <span class="meta">${PRILEPEK_NOTE}</span></p>`
+        : "";
+    return `<section class="group summary"><header><div class="label">${fmtDate(p.datum)} · sněmovní dokument ${p.cislo} · k tisku ${p.ct}${
+      p.prednesen ? ` · přednesen ve 2. čtení (tisk ${esc(p.prednesen)})` : ""
+    }</div><h3>${esc(p.tisk || `Sněmovní tisk ${p.ct}`)}</h3></header>
+      ${p.popis ? `<p class="meta">Popis autora: ${esc(p.popis)}</p>` : ""}
+      ${proposalSummaryHTML(s, p.text)}
+      ${prilepek}
+      ${fileMetaHTML(p)}
+      <div class="links"><a href="${esc(p.url)}" target="_blank" rel="noopener"><strong>Pozměňovací návrh na psp.cz ↗</strong></a><a href="${esc(
+        p.tisk_url,
+      )}" target="_blank" rel="noopener">Projednávaný tisk ↗</a>${
+        p.soubor_url ? `<a href="${esc(p.soubor_url)}" target="_blank" rel="noopener">Text návrhu ↗</a>` : ""
+      }</div></section>`;
+  };
+  const draw = () => {
+    el.innerHTML = `<p class="meta count">Shrnutí vytváří umělá inteligence z plného textu návrhu, citace v uvozovkách jsou doslovné.</p>
+      ${n.zakony.length ? `<h2>Návrhy zákonů (${fmtNum(n.zakony.length)})</h2>${n.zakony.map(zakonHTML).join("")}` : ""}
+      ${
+        n.pn.length
+          ? `<h2>Písemné pozměňovací návrhy (${fmtNum(n.pn.length)})</h2>${n.pn.slice(0, st.limit).map(pnHTML).join("")}
+             ${n.pn.length > st.limit ? `<button class="btn more" id="more">Zobrazit další</button>` : ""}`
+          : ""
+      }`;
+    const more = el.querySelector("#more");
+    if (more) more.onclick = () => ((st.limit += 30), draw());
+  };
   draw();
 }
 

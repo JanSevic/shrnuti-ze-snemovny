@@ -222,3 +222,14 @@ mark { background: var(--mark); color: inherit; }
   .hide-sm { display: none; }
   th, td { padding: .6rem .4rem; }
 }
+
+/* Návrhy (záložka „Návrhy“): upozornění na údaje ze souboru a možný přílepek, sbalitelná metadata */
+.summary .flag { margin: .9rem 0 0; max-width: 760px; padding: .6rem .9rem; background: var(--soft);
+  border-left: 3px solid var(--zdrz); }
+.summary .flag .meta { display: block; margin-top: .25rem; font-size: .86rem; }
+.filemeta { margin: .8rem 0 0; max-width: 760px; font-size: .92rem; }
+.filemeta summary { cursor: pointer; color: var(--accent); }
+.filemeta dl { margin: .5rem 0 0; display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; }
+.filemeta dl > div { display: contents; }
+.filemeta dt { color: var(--muted); }
+.filemeta dd { margin: 0; overflow-wrap: anywhere; }
