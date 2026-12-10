@@ -201,3 +201,12 @@ def test_pn_ceka_na_text_tisku():
     # tisk bez souboru (nikdy nebude text): PN se shrne i bez něj
     q = NS.NavrhyFronta({"tisky": [tisk | {"soubor": None}], "pn": [pn]}, {})
     assert [j["kind"] for j in q.jobs] == ["pn"]
+
+
+def test_dz_index_jine_nadpisy():
+    assert navrhy.dz_index(["Čl. I", "Změna.", "Důvodová zpráva", "Obecná část"]) == 2
+    assert navrhy.dz_index(["Čl. I", "Změna.", "Odůvodnění", "Obecná část", "Text."]) == 2
+    assert navrhy.dz_index(["ČÁST PRVNÍ", "Obecná část", "§ 1", "Obecná část", "Důvod."]) == 3
+    assert navrhy.dz_index(["Čl. I", "Změna."]) is None
+    par, ob, zv = NS.split_navrh(["Čl. I", "Změna.", "Obecná část", "Proč.", "Zvláštní část", "K čl. I"])
+    assert par == ["Čl. I", "Změna."] and ob == ["Proč."] and zv == ["Zvláštní část", "K čl. I"]

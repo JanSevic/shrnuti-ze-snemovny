@@ -201,6 +201,11 @@ def dz_index(ls: list[str]) -> int | None:
     i = next((i for i, l in enumerate(ls) if re.fullmatch(r"(?i)d[ůu]vodov[áa]\s+zpr[áa]va\.?", l)), None)
     if i is None:
         i = next((i for i, l in enumerate(ls) if re.match(r"(?i)d[ůu]vodov[áa]\s+zpr[áa]va\b", l) and len(l) < 60), None)
+    # jiné nadpisy (ověřeno 10. 12. 2026: 100/10 „Odůvodnění“, 193/10 rovnou „Obecná část“); poslední
+    # výskyt, protože „Obecná část“ může být i nadpisem části zákona (kodexy)
+    for pat in (r"(?i)od[ůu]vodn[ěe]n[íi]\.?", r"(?i)((I|A|1)\.\s*)?obecn[áa]\s+č[áa]st\.?"):
+        if i is None:
+            i = next((i for i in range(len(ls) - 1, -1, -1) if re.fullmatch(pat, ls[i].strip())), None)
     return i
 
 
