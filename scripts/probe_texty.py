@@ -1,7 +1,7 @@
 """Průzkum (ladicí skript, jen výpis do logu): plné texty vybraných návrhů zákonů
 a pozměňovacích návrhů (pro ladění promptu shrnutí) + metadata souborů.
 
-Použití: probe_texty.py pn:10:461 zakon:10:103 ...   (druh:období:číslo SD/tisku)
+Použití: probe_texty.py [max:N] pn:10:461 zakon:10:103 ...   (druh:období:číslo SD/tisku)
 Text se vypisuje nejvýš do MAX_SLOV slov.
 """
 
@@ -112,6 +112,9 @@ def dump(kind, obd, num):
 
 if __name__ == "__main__":
     for a in sys.argv[1:]:
+        if a.startswith("max:"):
+            MAX_SLOV = int(a[4:])
+            continue
         k, o, n = a.split(":")
         try:
             dump(k, o, n)

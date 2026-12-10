@@ -2,7 +2,7 @@
 jen výpis do logu, nic neukládá). Stejné vstupy pošle každému z uvedených modelů.
 
 Použití: probe_shrnuti.py MODELY [zakon:obd:ct …] [pn:obd:cislo_sd …] [prilepky:N]
-  MODELY      např. sonnet,opus
+  MODELY      např. sonnet,opus nebo opus@medium (úsilí za @, výchozí high)
   prilepky:N  najde v 10. období až N kandidátů na přílepek (PN se zákonem, který tisk nemění)
 Potřebuje CLAUDE_CODE_OAUTH_TOKEN a příkaz `claude`.
 """
@@ -393,10 +393,11 @@ def kandidati_prilepku(d, n, obd="10", budget=10 * 60):
 # --- Claude ------------------------------------------------------------------------------
 
 def call(model, system, prompt):
+    model, _, effort = model.partition("@")  # např. opus@medium; výchozí úsilí high
     with tempfile.TemporaryDirectory() as cwd:
         t0 = time.monotonic()
         p = subprocess.run(["claude", "-p", "--output-format", "json", "--model", model, "--max-turns", "1",
-                            "--system-prompt", system, "--effort", "high", "--tools", ""],
+                            "--system-prompt", system, "--effort", effort or "high", "--tools", ""],
                            input=prompt, capture_output=True, text=True, timeout=1800, cwd=cwd)
         dt = time.monotonic() - t0
     try:
