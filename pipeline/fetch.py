@@ -60,6 +60,17 @@ def in_outage() -> bool:
         return False
 
 
+def outage_wait() -> float:
+    """Kolik sekund zbývá do dalšího zkušebního požadavku při výpadku (0 = lze stahovat).
+
+    Na rozdíl od in_outage() nic nemění – zkušební požadavek pak provede fetch().
+    """
+    with _lock:
+        if _outage_until is None:
+            return 0.0
+        return max(0.0, _outage_until - time.monotonic())
+
+
 def _net_failure() -> None:
     global _fail_streak, _outage_until
     with _lock:

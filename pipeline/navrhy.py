@@ -252,7 +252,10 @@ class Stahovani:
         """Soubor z cache; stáhne ho, pokud chybí (nebo refetch=True) a zbývá rozpočet."""
         if dest.exists() and not refetch:
             return dest
-        if self.over() or fetch.in_outage():
+        # při výpadku psp.cz počkat na zkušební požadavek (jen v rámci vlastního rozpočtu)
+        while (wait := fetch.outage_wait()) > 0 and not self.over():
+            time.sleep(min(wait, 15, max(0.1, self.deadline - time.monotonic())))
+        if self.over():
             self.stats["odlozeno"] += 1
             return dest if dest.exists() else None
         try:
@@ -338,7 +341,42 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
     workers = max(1, config.FETCH_WORKERS)
     on_site = {obd: _people_on_site(dist, obd) for obd in periods}
 
-    # 1) seznamy PN osob (datum, popis, soubor) – jedna stránka na osobu a období
+    # 1) tisky: návrhy zákonů + tisky, ke kterým jsou PN; od nejnovějších
+    need = {k for k, t in tisky.items() if t.zakon} | {(p.obd, p.ct) for p in pns.values() if (p.obd, p.ct) in tisky}
+    tisk_order = sorted(need, key=lambda k: (tisky[k].predlozeno, k[1]), reverse=True)
+
+    def load_tisk(key):
+        obd, ct = key
+        t = tisky[key]
+        dest = cache_dir(obd) / f"tisk-{ct}-0.html"
+        html = st.page(tisk_url(obd, ct), dest)
+        f = pick_file(parse_tisk_page(html, tisk_url(obd, ct)), main_file_pattern(ct)) if html else None
+        if html and f is None and (fetch.fetched_days_ago(dest) or 0) >= config.MIN_REFETCH_DAYS:
+            html = st.page(tisk_url(obd, ct), dest, refetch=True)  # soubor mohl přibýt
+            f = pick_file(parse_tisk_page(html, tisk_url(obd, ct)), main_file_pattern(ct)) if html else None
+        info = file_info(st, obd, f)
+        prednesene: dict[int, str] = {}
+        for za in t.souhrnne:
+            d2 = cache_dir(obd) / f"tisk-{ct}-{za}.html"
+            h2 = st.page(tisk_url(obd, ct, za), d2)
+            f2 = pick_file(parse_tisk_page(h2, tisk_url(obd, ct, za)), main_file_pattern(ct, za)) if h2 else None
+            i2 = file_info(st, obd, f2)
+            for n in sd_numbers((i2 or {}).get("text") or ""):
+                prednesene.setdefault(n, f"{ct}/{za}")
+        return key, info, prednesene
+
+    tisk_files: dict[tuple[int, int], dict | None] = {}
+    prednes: dict[tuple[int, int], str] = {}
+    with ThreadPoolExecutor(workers) as ex:
+        for res in ex.map(_safe(load_tisk), tisk_order):
+            if res is None:
+                continue
+            (obd, ct), info, pred = res
+            tisk_files[(obd, ct)] = info
+            for n, za in pred.items():
+                prednes[(obd, n)] = za
+
+    # 2) seznamy PN osob (datum, popis, soubor) – jedna stránka na osobu a období
     pn_info: dict[tuple[int, int], dict] = {}
     by_person = defaultdict(set)
     for (obd, cislo), p in pns.items():
@@ -377,41 +415,6 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
             key, info = res or (None, None)
             if info:
                 pn_info[key] = info
-
-    # 2) tisky: návrhy zákonů + tisky, ke kterým jsou PN; od nejnovějších
-    need = {k for k, t in tisky.items() if t.zakon} | {(p.obd, p.ct) for p in pns.values() if (p.obd, p.ct) in tisky}
-    tisk_order = sorted(need, key=lambda k: (tisky[k].predlozeno, k[1]), reverse=True)
-
-    def load_tisk(key):
-        obd, ct = key
-        t = tisky[key]
-        dest = cache_dir(obd) / f"tisk-{ct}-0.html"
-        html = st.page(tisk_url(obd, ct), dest)
-        f = pick_file(parse_tisk_page(html, tisk_url(obd, ct)), main_file_pattern(ct)) if html else None
-        if html and f is None and (fetch.fetched_days_ago(dest) or 0) >= config.MIN_REFETCH_DAYS:
-            html = st.page(tisk_url(obd, ct), dest, refetch=True)  # soubor mohl přibýt
-            f = pick_file(parse_tisk_page(html, tisk_url(obd, ct)), main_file_pattern(ct)) if html else None
-        info = file_info(st, obd, f)
-        prednesene: dict[int, str] = {}
-        for za in t.souhrnne:
-            d2 = cache_dir(obd) / f"tisk-{ct}-{za}.html"
-            h2 = st.page(tisk_url(obd, ct, za), d2)
-            f2 = pick_file(parse_tisk_page(h2, tisk_url(obd, ct, za)), main_file_pattern(ct, za)) if h2 else None
-            i2 = file_info(st, obd, f2)
-            for n in sd_numbers((i2 or {}).get("text") or ""):
-                prednesene.setdefault(n, f"{ct}/{za}")
-        return key, info, prednesene
-
-    tisk_files: dict[tuple[int, int], dict | None] = {}
-    prednes: dict[tuple[int, int], str] = {}
-    with ThreadPoolExecutor(workers) as ex:
-        for res in ex.map(_safe(load_tisk), tisk_order):
-            if res is None:
-                continue
-            (obd, ct), info, pred = res
-            tisk_files[(obd, ct)] = info
-            for n, za in pred.items():
-                prednes[(obd, n)] = za
 
     # 3) soubory PN – od nejnovějších
     def load_pn_file(key):

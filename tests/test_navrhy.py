@@ -145,3 +145,21 @@ def test_bill_retry_on_wrong_count_and_long_bullets(tmp_path, monkeypatch):
     assert "<oprava>" in prompts[1] and "bylo 1 odrážek místo požadovaných 3" in prompts[1]
     assert q.entries()[(10, 1)]["t5"] == {"s": "ok", "b": ["Jedna.", "Dvě.", "Tři."]}
     assert q.hlava() is None
+
+
+def test_stahovani_waits_for_outage_probe(tmp_path, monkeypatch):
+    import time as T
+
+    from pipeline import fetch
+
+    calls = []
+    monkeypatch.setattr(fetch, "_outage_until", T.monotonic() + 0.3)
+    monkeypatch.setattr(fetch, "fetch", lambda url, dest, **kw: (calls.append(url), (None, False))[1])
+    st = navrhy.Stahovani(minutes=1)
+    t0 = T.monotonic()
+    assert st.get("http://x/a", tmp_path / "a") is None
+    assert calls == ["http://x/a"] and T.monotonic() - t0 >= 0.25  # počkal a pak zkusil
+    monkeypatch.setattr(fetch, "_outage_until", T.monotonic() + 600)
+    st2 = navrhy.Stahovani(minutes=0.005)
+    assert st2.get("http://x/b", tmp_path / "b") is None and st2.stats["odlozeno"] == 1  # rozpočet došel při čekání
+    assert calls == ["http://x/a"]
