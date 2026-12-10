@@ -153,16 +153,25 @@ async function renderPeriod(num, tab, q) {
   const tabs = [
     ["poslanci", "Poslanci"],
     ["ostatni", "Ostatní řečníci"],
+    ...(info.n_zakony ? [["zakony", "Návrhy zákonů"]] : []),
     ["hledat", "Hledat v projevech"],
   ];
   const head = `<h1>${info.num}. volební období</h1>
     <p class="meta">${info.od ? `${info.do ? "" : "od "}${fmtDate(info.od)}${info.do ? ` – ${fmtDate(info.do)}` : ""} · ` : ""}${fmtNum(
       info.n_deputies
-    )} poslanců · ${fmtNum(info.n_votes)} hlasování${info.has_speeches ? ` · ${fmtNum(info.n_speeches)} vystoupení` : ""}</p>
+    )} poslanců · ${fmtNum(info.n_votes)} hlasování${info.has_speeches ? ` · ${fmtNum(info.n_speeches)} vystoupení` : ""}${
+      info.n_zakony ? ` · ${fmtNum(info.n_zakony)} návrhů zákonů` : ""
+    }</p>
     <nav class="tabs">${tabs
       .map(([k, l]) => `<a href="#/${num}/${k}" class="${k === tab ? "on" : ""}">${l}</a>`)
       .join("")}</nav>`;
 
+  if (tab === "zakony") {
+    setTitle(`Návrhy zákonů – ${info.label}`);
+    app.innerHTML = head + `<div id="bills-page"></div>`;
+    await renderBills(app.querySelector("#bills-page"), num, q);
+    return;
+  }
   if (tab === "hledat") {
     app.innerHTML = head + `<div id="search"></div>`;
     renderSearch(app.querySelector("#search"), { num, global: true, initial: q.get("q") || "" });
@@ -631,6 +640,69 @@ function proposalSummaryHTML(s, hasText) {
   return `<p class="state">Shrnutí zatím není hotové – vytváří se postupně při nočním zpracování.</p>`;
 }
 
+const personLink = (num, p) => (p.id ? `<a href="#/${num}/o/${p.id}">${esc(p.name)}</a>` : esc(p.name));
+
+// Návrh zákona se shrnutím; selfId = osoba, na jejíž stránce se zobrazuje (tu mezi předkladateli nevypisovat).
+function billHTML(num, z, s, selfId) {
+  const o = z.predkladatele.filter((p) => p.id == null || p.id !== selfId);
+  const who = z.vladni
+    ? `Vládní návrh${z.predkladatele.length ? ` · za vládu ${z.predkladatele.map((p) => personLink(num, p)).join(", ")}` : ""}`
+    : o.length
+      ? `${selfId ? "Spolu s" : "Předkladatelé"}: ${o.map((p) => personLink(num, p)).join(", ")}`
+      : !selfId && z.navrhovatel
+        ? `Navrhovatel: ${esc(z.navrhovatel)}`
+        : "";
+  return `<section class="group summary"><header><div class="label">${fmtDate(z.predlozeno)} · sněmovní tisk ${z.ct}${
+    z.vladni ? " · vládní návrh zákona" : ""
+  }</div><h3>${esc(z.nazev)}</h3></header>
+    ${z.uplny_nazev ? `<p class="meta">${esc(z.uplny_nazev)}</p>` : ""}
+    ${who ? `<p class="meta">${who}</p>` : ""}
+    ${proposalSummaryHTML(s, z.text)}
+    ${fileMetaHTML(z)}
+    <div class="links"><a href="${esc(z.url)}" target="_blank" rel="noopener"><strong>Průběh projednávání na psp.cz ↗</strong></a>${
+      z.soubor_url ? `<a href="${esc(z.soubor_url)}" target="_blank" rel="noopener">Text návrhu ↗</a>` : ""
+    }</div></section>`;
+}
+
+const SUMMARY_NOTE = "Shrnutí vytváří umělá inteligence z plného textu návrhu, citace v uvozovkách jsou doslovné.";
+
+// Přehled všech návrhů zákonů období (záložka „Návrhy zákonů“).
+async function renderBills(el, num, q) {
+  const [list, sums] = await Promise.all([getJSON(`data/${num}/zakony.json`), getJSON(`data/${num}/zsum.json`)]);
+  if (!list?.length) {
+    el.innerHTML = `<p class="note">Přehled návrhů zákonů pro toto období zatím není k dispozici.</p>`;
+    return;
+  }
+  const S = sums || {};
+  const st = (ui[`zakony-${num}`] ||= { text: q.get("q") || "", druh: "", limit: 30 });
+  const druh = (z) => (z.vladni ? "vlada" : z.predkladatele.length ? "poslanci" : "ostatni");
+  el.innerHTML = `<div class="filters">
+      <label class="grow">Název<input id="f-text" type="search" value="${esc(st.text)}" placeholder="např. daň"></label>
+      <label>Předkladatel<select id="f-druh">${[
+        ["", "všichni"],
+        ["vlada", "vláda"],
+        ["poslanci", "poslanci"],
+        ["ostatni", "Senát a kraje"],
+      ]
+        .map(([k, l]) => `<option value="${k}" ${k === st.druh ? "selected" : ""}>${l}</option>`)
+        .join("")}</select></label>
+    </div>
+    <p class="meta count" id="f-count"></p><div id="bills"></div>`;
+  const draw = () => {
+    const t = norm(st.text);
+    const rows = list.filter((z) => (!t || norm(`${z.nazev} ${z.uplny_nazev}`).includes(t)) && (!st.druh || druh(z) === st.druh));
+    el.querySelector("#f-count").textContent = `${fmtNum(rows.length)} návrhů zákonů · ${SUMMARY_NOTE}`;
+    el.querySelector("#bills").innerHTML =
+      rows.slice(0, st.limit).map((z) => billHTML(num, z, S[z.id])).join("") +
+      (rows.length > st.limit ? `<button class="btn more" id="more">Zobrazit další</button>` : "");
+    const more = el.querySelector("#more");
+    if (more) more.onclick = () => ((st.limit += 30), draw());
+  };
+  el.querySelector("#f-text").oninput = (e) => ((st.text = e.target.value), (st.limit = 30), draw());
+  el.querySelector("#f-druh").onchange = (e) => ((st.druh = e.target.value), (st.limit = 30), draw());
+  draw();
+}
+
 async function renderProposals(el, num, d) {
   const [n, sums] = await Promise.all([getJSON(`data/${num}/n/${d.id}.json`), getJSON(`data/${num}/nsum/${d.id}.json`)]);
   if (!n || (!n.zakony.length && !n.pn.length)) {
@@ -640,25 +712,7 @@ async function renderProposals(el, num, d) {
   const S = sums || {};
   const key = `navrhy-${num}-${d.id}`;
   const st = (ui[key] ||= { limit: 30 });
-  const others = (z) => z.predkladatele.filter((p) => p.id !== d.id);
-  const zakonHTML = (z) => {
-    const o = others(z);
-    const who = z.vladni
-      ? `Vládní návrh${z.predkladatele.length ? ` · za vládu ${z.predkladatele.map((p) => esc(p.name)).join(", ")}` : ""}`
-      : o.length
-        ? `Spolu s: ${o.map((p) => `<a href="#/${num}/o/${p.id}">${esc(p.name)}</a>`).join(", ")}`
-        : "";
-    return `<section class="group summary"><header><div class="label">${fmtDate(z.predlozeno)} · sněmovní tisk ${z.ct}${
-      z.vladni ? " · vládní návrh zákona" : ""
-    }</div><h3>${esc(z.nazev)}</h3></header>
-      ${z.uplny_nazev ? `<p class="meta">${esc(z.uplny_nazev)}</p>` : ""}
-      ${who ? `<p class="meta">${who}</p>` : ""}
-      ${proposalSummaryHTML(S[z.id], z.text)}
-      ${fileMetaHTML(z)}
-      <div class="links"><a href="${esc(z.url)}" target="_blank" rel="noopener"><strong>Průběh projednávání na psp.cz ↗</strong></a>${
-        z.soubor_url ? `<a href="${esc(z.soubor_url)}" target="_blank" rel="noopener">Text návrhu ↗</a>` : ""
-      }</div></section>`;
-  };
+  const zakonHTML = (z) => billHTML(num, z, S[z.id], d.id);
   const pnHTML = (p) => {
     const s = S[p.id];
     const souv = s?.souvislost;
@@ -680,7 +734,7 @@ async function renderProposals(el, num, d) {
       }</div></section>`;
   };
   const draw = () => {
-    el.innerHTML = `<p class="meta count">Shrnutí vytváří umělá inteligence z plného textu návrhu, citace v uvozovkách jsou doslovné.</p>
+    el.innerHTML = `<p class="meta count">${SUMMARY_NOTE}</p>
       ${n.zakony.length ? `<h2>Návrhy zákonů (${fmtNum(n.zakony.length)})</h2>${n.zakony.map(zakonHTML).join("")}` : ""}
       ${
         n.pn.length

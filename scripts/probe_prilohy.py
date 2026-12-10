@@ -14,12 +14,13 @@ from pipeline import config, navrhy, opendata
 
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
 config.CACHE_DIR = Path(tempfile.mkdtemp())
-periods = {int(x) for x in sys.argv[1:]} or {9, 10}
+args = sys.argv[1:]  # „10:324 9:802“ nebo nic
+periods = {int(a.split(":")[0]) for a in args} or {9, 10}
 tisky, _ = navrhy.load_tables(opendata.download_opendata("tisky.zip"), None, periods)
-rozpocty = sorted((k for k, t in tisky.items() if t.zakon and re.search(r"(?i)o\s+státním\s+rozpočtu", t.uplny_nazev or t.nazev)),
-                  reverse=True)
-print("tisky o státním rozpočtu:", [(k, tisky[k].nazev) for k in rozpocty])
-rozpocty = [k for k in rozpocty if not re.search(r"(?i)novel|mění", tisky[k].nazev + tisky[k].uplny_nazev)] or rozpocty
+for k, t in sorted(tisky.items()):
+    if re.search(r"(?i)rozpo", t.nazev + " " + t.uplny_nazev):
+        print("rozpočet:", k, t.zakon, t.vladni, repr(t.nazev), repr(t.uplny_nazev[:120]))
+rozpocty = [tuple(map(int, a.split(":"))) for a in args if ":" in a]
 st = navrhy.Stahovani(40)
 for obd, ct in rozpocty[:4]:
     print(f"\n===== tisk {ct}/{obd}: {tisky[(obd, ct)].nazev}")
