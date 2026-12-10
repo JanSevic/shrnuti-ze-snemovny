@@ -287,6 +287,10 @@ web běží, noční běh funguje. Aktuální stav:
   modelů je 1 mil. tokenů (strop `CELKEM_MAX` je jen pojistka). Autor souhlasí s posíláním PN
   po tiscích (kontext tisku jednou na dávku). Pozn.: noční běh projevů bere víc, protože autor
   zvýšil strop volání, aby lépe využil limit Max.
+  Upřesnění autora 10. 12.: PN se posílají **se vším, co dostal model shrnující tisk** (hlavně
+  paragrafové znění, které PN mění) – tedy celý tisk jako kontext dávky PN téhož tisku.
+  Noční běh smí vyčerpat **až 100 % pětihodinového limitu**. Týdenní strop a dělení mezi
+  projevy a návrhy zatím nerozhodnuto.
   *Ověřeno 4. 12. 2026* (průzkum `scripts/probe_tisky.py`, `probe_tisky2.py` přes diag workflow):
   - `tisky.zip`: `tisky` (24 sloupců dle dokumentace k=1303: id_tisk, id_druh, id_stav, ct, cislo_za,
     id_navrh, id_org, id_org_obd, id_osoba, navrhovatel, nazev_tisku, predlozeno, rozeslano, …,
