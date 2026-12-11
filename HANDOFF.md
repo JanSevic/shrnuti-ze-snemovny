@@ -343,7 +343,15 @@ web běží, noční běh funguje. Aktuální stav:
   dílčí shrnutí ≤ 25 odrážek po ≤ 40 slovech (`PROMPT_DIL`); u dávek PN k obřím tiskům se kontext
   tisku zkracuje (nejdřív zvláštní část, pak podklady, pak znění), aby se vešel pod strop.
   Z textu DOCX se odstraňují kódy polí Wordu (obsah, odkazy na stránky – `TOC`, `PAGEREF`,
-  `SEQ`). Na webu u rozpočtu odkazy na svazky A a B. Státní rozpočet: vlastní důvodová zpráva (t0324i0) má jen ~1 000
+  `SEQ`). Na webu u rozpočtu odkazy na svazky A a B.
+  *Ověřeno na skutečných datech 11. 12.:* tisk 64/10 (318 808 slov) → 3 díly: paragrafové znění
+  (91 tis.), zvláštní část DZ 1 (119 tis.), zvláštní část DZ 2 (83 tis., od „K části padesáté
+  šesté“); každý díl s obecnou částí DZ (26 tis.). 144/10 (220 tis.) jde jedním voláním
+  s 15 odrážkami. Svazky A/B se poznají podle písmena svazku u názvu; titulní list
+  „Dokumentace“ s obsahem (t0324j0.docx, t0017j0.pdf) se dřív chybně bral jako A i B –
+  opraveno. Správně: 324/10, 17/10, 94/10, 32/9, 315/9, 549/9 (A 6–8 tis. slov, B 25–35 tis.;
+  B v 9. obd. jen PDF); 805/9 neověřeno (psp.cz během zkoušky neodpovídal). Kódy polí Wordu
+  v textech po úpravě nezůstávají. Státní rozpočet: vlastní důvodová zpráva (t0324i0) má jen ~1 000
   slov; skutečné zdůvodnění čísel je ve svazku B „Zpráva k návrhu zákona o státním rozpočtu“
   (t0324l0, 28 tis. slov: priority, příjmy, výdaje, komentáře ke kapitolám, vztahy k EU, tabulky)
   a A „Makroekonomický rámec, fiskální politika a výdajový rámec“ (t0324k0, 8 tis.).
