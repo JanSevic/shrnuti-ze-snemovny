@@ -384,8 +384,20 @@ web běží, noční běh funguje. Aktuální stav:
   Příčina: `claude -p` dává bod cache (cache breakpoint) jen na konec systémového promptu a na
   konec zprávy; celý vstup je jeden blok, takže shodný začátek se z cache nevezme. Týká se všech
   dávek PN (každá platí celý kontext tisku znovu), nejen obřích tisků. Návrh: stálou část
-  kontextu tisku dát do systémového promptu (ke kterému cache funguje), PN do zprávy – čeká na
-  rozhodnutí autora. Spotřeba: 3 volání k 64/10 = 16 % pětihodinového limitu. (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
+  kontextu tisku dát do systémového promptu (ke kterému cache funguje), PN do zprávy.
+  Spotřeba: 3 volání k 64/10 = 16 % pětihodinového limitu. **Provedeno 11. 12. (autor: „Zkusme
+  tu zkoušku“, commit 3d42667):** kontext tisku (znění, obecná část, usnesení výborů) je v
+  systémovém promptu za pravidly PN (`PN_TISK_UVOD`), ve zprávě jen PN a u obřích tisků cíleně
+  vybraná zvláštní část. Systémový prompt se předává souborem (`--system-prompt-file system.txt`
+  v dočasném adresáři) – u obřích tisků má až ~1,7 MB a jeden argument příkazu smí mít nejvýš
+  128 KiB. Dávky PN k témuž tisku jdou po sobě u všech tisků (můj návrh; mírně mění pořadí
+  „od nejnovějších“). Hash shrnutí PN se nemění, `NAVRHY_PROMPT_VERSION` zůstává n3 (v ostrém
+  úložišti zatím nic není). **Ověřeno 11. 12. (běh 48897906472, 77/10, 2 dávky = 12 PN):** 1.
+  volání zapsalo do cache 119 tis. tokenů, 2. volání (jiná dávka) přečetlo z cache 81 856 tokenů
+  (celý kontext tisku) a zapsalo jen 15 tis.; opravné volání SD 792 (citace „duální kariéru“
+  nebyla doslovná) taky 81 856 z cache. Celkem 3 volání = 6 % pětihodinového limitu (1. dávka
+  ~5 %, 2. dávka +1 %, oprava +0 %); dřív stála jedna dávka bez cache ~6 %. Souvislost u
+  1130/890/889/887 stejná jako v prvním běhu (souvisí / sporné / nesouvisí / sporné). (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
