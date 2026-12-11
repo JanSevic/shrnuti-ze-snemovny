@@ -35,6 +35,12 @@ for arg in sys.argv[2:]:
     par, ob, zv = NS.split_navrh(ls)
     wc = lambda xs: sum(len(x.split()) for x in xs)  # noqa: E731
     print(f"slov celkem {wc(ls)}; paragrafové znění {wc(par)}, obecná část DZ {wc(ob)}, zvláštní část {wc(zv)}")
+    p = NS.tisk_parts({"id": f"{obd}-t{ct}", "obd": obd, "ct": ct, "vladni": False, "nazev": "", "uplny_nazev": "",
+                       "predlozeno": "", "navrhovatel": "", "predkladatele": [], "text": info["text"]})
+    print(f"po vyčištění {p['slov']} slov, odrážek {p['n']}; nad strop {config.NAVRHY_MAX_SLOV}: {p['slov'] > config.NAVRHY_MAX_SLOV}")
+    if p["slov"] > config.NAVRHY_MAX_SLOV:
+        for i, (obsah, d) in enumerate(NS.dily(p), 1):
+            print(f"  díl {i}: {obsah}, {wc(d)} slov, {d[0][:70]!r} … {d[-1][:50]!r}")
     cum, shown = 0, 0
     for i, x in enumerate(ls):
         x2 = re.sub(r"\s*PAGEREF.*$", "", x).strip()
