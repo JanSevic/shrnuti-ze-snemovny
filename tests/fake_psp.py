@@ -143,15 +143,20 @@ def build_navrhy(root: Path, od: Path) -> None:
     # státní rozpočet: důvodová zpráva v samostatné příloze (t0013c0), ostatní přílohy jsou tabulky
     sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=13&CT1=0", page(
         file_link(7010, "t001300.docx") + file_link(7011, "t0013a0.xlsx") + file_link(7012, "t0013b0.docx")
-        + file_link(7013, "t0013c0.docx") + file_link(7014, "t0013d0.docx") + file_link(7015, "t0013e0.docx")))
+        + file_link(7013, "t0013c0.docx") + file_link(7016, "t0013d0.docx") + file_link(7014, "t0013e0.docx")
+        + file_link(7015, "t0013f0.docx")))
     orig(7010, docx(["Vládní návrh", "ZÁKON", "o státním rozpočtu České republiky na rok 2024",
                      "§ 1 Příjmy státního rozpočtu se stanoví částkou 2 000 mld. Kč."], company="Ministerstvo financí"))
     orig(7012, docx(["Příloha č. 1 k zákonu", "Ukazatel v Kč", "Příjmy celkem 2 000"]))
     orig(7013, docx(["Důvodová zpráva", "k návrhu zákona o státním rozpočtu České republiky na rok 2024", "Obecná část",
                      "Rozpočet je schodkový, schodek činí 250 mld. Kč.", "Zvláštní část", "K § 1: Příjmy."]))
     # svazky dokumentace A a B (jen ty se k rozpočtu přidávají)
-    orig(7014, docx(["Makroekonomický rámec, fiskální politika a výdajový rámec", "HDP poroste o 2,5 %."]))
-    orig(7015, docx(["Zpráva k návrhu zákona o státním rozpočtu České republiky na rok 2024",
+    # (titulní list „Dokumentace“ se seznamem svazků – nesmí se splést se svazky samotnými)
+    orig(7016, docx(["Dokumentace", "Obsah:", "Makroekonomický rámec, fiskální politika a výdajový rámec na rok 2024",
+                     "Zpráva k návrhu zákona o státním rozpočtu ČR na rok 2024"]))
+    orig(7014, docx(["Ministerstvo financí", "A.", "Makroekonomický rámec, fiskální politika a výdajový rámec",
+                     "HDP poroste o 2,5 %."]))
+    orig(7015, docx(["Ministerstvo financí", "B.", "Zpráva k návrhu zákona o státním rozpočtu České republiky na rok 2024",
                      "Výdaje na obranu dosáhnou 2 % HDP."]))
     sqw(root, "sqw/text/tiskt.sqw", "O=9&CT=10&CT1=2", page(file_link(7004, "t001002.docx")))
     orig(7004, docx(["Usnesení hospodářského výboru", "Komplexní pozměňovací návrh",

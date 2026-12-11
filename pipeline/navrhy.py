@@ -338,9 +338,22 @@ def file_info(st: Stahovani, obd: int, f: tuple[str, str] | None) -> dict | None
 # svazky dokumentace ke státnímu rozpočtu, které se posílají spolu s důvodovou zprávou (autor 10. 12. 2026):
 # A „Makroekonomický rámec, fiskální politika a výdajový rámec“, B „Zpráva k návrhu zákona o státním rozpočtu“
 PODKLADY_ROZPOCTU = (
-    ("A", "Makroekonomický rámec, fiskální politika a výdajový rámec", re.compile(r"(?i)^makroekonomick[ýy]\s+r[áa]mec")),
-    ("B", "Zpráva k návrhu zákona o státním rozpočtu", re.compile(r"(?i)^zpr[áa]va\s+k\s+n[áa]vrhu\s+z[áa]kona\s+o\s+st[áa]tn")),
+    ("A", "Makroekonomický rámec, fiskální politika a výdajový rámec", r"makroekonomick[ýy]\s+r[áa]mec"),
+    ("B", "Zpráva k návrhu zákona o státním rozpočtu", r"zpr[áa]va\s+k\s+n[áa]vrhu\s+z[áa]kona\s+o\s+st[áa]tn"),
 )
+
+
+def svazek_rozpoctu(head: list[str]) -> str | None:
+    """Který svazek dokumentace k rozpočtu soubor je: písmeno svazku („A.“) na samostatném řádku
+    nebo před názvem a hned u něj název. Obsah dokumentace (titulní list se seznamem svazků)
+    zmiňuje oba názvy bez písmen, a proto se nepočítá."""
+    for svazek, _, nazev in PODKLADY_ROZPOCTU:
+        for i, x in enumerate(head):
+            if re.match(rf"(?i){svazek}\.\s*{nazev}", x):
+                return svazek
+            if re.fullmatch(rf"{svazek}\.", x) and any(re.match(rf"(?i){nazev}", y) for y in head[i + 1:i + 3]):
+                return svazek
+    return None
 
 
 def with_attachments(st: Stahovani, obd: int, ct: int, html: str, info: dict, rozpocet: bool) -> dict:
@@ -366,10 +379,11 @@ def with_attachments(st: Stahovani, obd: int, ct: int, html: str, info: dict, ro
             info = info | {"text": info["text"] + "\n" + fi["text"], "dz_soubor": fi["nazev"], "dz_url": fi["url"]}
             need_dz = False
             continue
-        for svazek, nazev, pat in PODKLADY_ROZPOCTU if rozpocet else ():
-            if svazek not in podklady and any(pat.match(x) for x in head):
-                podklady[svazek] = {"svazek": svazek, "nazev": nazev, "soubor": fi["nazev"], "url": fi["url"],
-                                    "text": fi["text"]}
+        svazek = svazek_rozpoctu(head) if rozpocet else None
+        if svazek and svazek not in podklady:
+            nazev = dict((k, n) for k, n, _ in PODKLADY_ROZPOCTU)[svazek]
+            podklady[svazek] = {"svazek": svazek, "nazev": nazev, "soubor": fi["nazev"], "url": fi["url"],
+                                "text": fi["text"]}
     if podklady:
         info = info | {"podklady": [podklady[k] for k in sorted(podklady)]}
     return info

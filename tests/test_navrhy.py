@@ -274,3 +274,15 @@ def test_obri_navrh_15_odrazek_a_kontext_pn(monkeypatch):
 def test_cisti_kody_poli():
     assert NS._cisti(['TOC \\o "1-2" \\h \\z \\u 1 Úvod PAGEREF _Toc238744903 \\h 1', "Tabulka SEQ Tabulka \\* ARABIC 1 Bilance"]) == [
         "1 Úvod", "Tabulka 1 Bilance"]
+
+
+def test_svazek_rozpoctu():
+    from pipeline.navrhy import svazek_rozpoctu
+    assert svazek_rozpoctu(["Ministerstvo financí", "Č.j.: MF-1", "A.", "Makroekonomický rámec, fiskální politika"]) == "A"
+    assert svazek_rozpoctu(["Ministerstvo financí", "B.", "Zpráva k návrhu zákona o státním rozpočtu České republiky"]) == "B"
+    assert svazek_rozpoctu(["B. Zpráva k návrhu zákona o státním rozpočtu na rok 2020"]) == "B"
+    # titulní list dokumentace (obsah) a jiné svazky se nepočítají
+    assert svazek_rozpoctu(["Dokumentace", "k Návrhu zákona o státním rozpočtu", "Obsah:",
+                            "Makroekonomický rámec, fiskální politika a výdajový rámec na rok 2027",
+                            "Zpráva k návrhu zákona o státním rozpočtu ČR na rok 2027"]) is None
+    assert svazek_rozpoctu(["Ministerstvo financí", "C.", "Tabulková část"]) is None
