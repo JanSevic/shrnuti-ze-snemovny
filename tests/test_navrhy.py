@@ -1,5 +1,7 @@
 """Návrhy: limit předplatného, společná fronta, metadata, kontrola shrnutí."""
 
+import json
+import re
 from pathlib import Path
 
 from pipeline import claude, config, dokumenty, navrhy
@@ -364,3 +366,57 @@ def test_dlouhy_pn_zmensi_misto_pro_tisk(monkeypatch):
     job = next(j for j in q.jobs if j["kind"] == "pn")
     assert "K části první" in job["ctx"] and "[… zde vynecháno" in job["ctx"]
     assert len(job["ctx"].split()) + 100 <= config.NAVRHY_MAX_SLOV + 30  # (tagy a atributy navíc)
+
+
+def test_davky_pn_k_obrimu_tisku_po_sobe_se_stejnym_zacatkem(tmp_path, monkeypatch):
+    """Cíleně vybraná zvláštní část je na konci kontextu a dávky k témuž obřímu tisku jdou hned po
+    sobě (i přes jinou frontu), aby se začátek kontextu (znění, obecná část) vzal z cache promptu."""
+    monkeypatch.setattr(NS, "STORE", tmp_path / "s.jsonl.gz")
+    monkeypatch.setattr(config, "SUMMARY_MAX_CALLS", 100)
+    t = _obri_s_castmi(6)
+    p = NS.tisk_parts(t)
+    monkeypatch.setattr(config, "NAVRHY_PN_DAVKA_SLOV", 0)
+    monkeypatch.setattr(config, "NAVRHY_PN_DAVKA_POCET", 1)
+    monkeypatch.setattr(config, "NAVRHY_MAX_SLOV", p["w"]["par"] + p["w"]["ob"] + 75)
+    pn = {"obd": 10, "ct": 64, "autor": "Jan", "shrnout": True}
+    pns = [pn | {"id": "10-pn1", "cislo": 1, "datum": "2026-02-01", "text": "V části šesté se mění."},
+           pn | {"id": "10-pn2", "cislo": 2, "datum": "2026-04-01", "text": "V části první se mění."},
+           {"id": "10-pn3", "obd": 10, "ct": 5, "cislo": 3, "autor": "Eva", "datum": "2026-03-01", "shrnout": True,
+            "text": "Mění se § 1."}]
+    maly = {"id": "10-t5", "obd": 10, "ct": 5, "vladni": False, "zakon": True, "nazev": "Malý", "uplny_nazev": "",
+            "predlozeno": "2026-01-01", "navrhovatel": "", "predkladatele": [], "shrnout": False, "osoby": [],
+            "soubor": "t000500.docx", "text": "Čl. I\nZměna.\nDůvodová zpráva\nObecná část\nDůvod."}
+    prompts = []
+
+    def fake_call(prompt, system, model, effort=None):
+        prompts.append(prompt)
+        cislo = re.findall(r'<pn id="(\d+)"', prompt)[0]
+        return json.dumps({cislo: {"shrnuti": ["Mění."], "souvislost": "souvisí", "duvod": "", "autori": []}})
+
+    monkeypatch.setattr(claude, "call", fake_call)
+    q = NS.NavrhyFronta({"tisky": [t | {"shrnout": False}, maly], "pn": pns}, {})
+    giant = [j for j in q.jobs if j["kind"] == "pn" and j["tisk"] == (10, 64)]
+    assert len(giant) == 2 and all(j["vyber"] for j in giant)
+    a, b = (j["ctx"] for j in giant)
+    zv = a.index("<duvodova_zprava_zvlastni_cast")
+    assert a[:zv] == b[:zv] and "<duvodova_zprava_obecna_cast" in a[:zv]  # stejný začátek, výběr až na konci
+    # jiná fronta se stejně novými úlohami by se jinak střídala
+    druha = FakeQueue("projevy", ["2026-01-01", "2026-04-01", "2026-04-01"])
+    poradi = []
+    for f in (q, druha):
+        orig = f.krok
+        f.krok = lambda orig=orig, f=f: (poradi.append(f.nazev), orig())[1]
+    claude.run([q, druha], claude.Limit(tmp_path / "l.json"))
+    cisla = [re.findall(r'<pn id="(\d+)"', x)[0] for x in prompts]
+    assert cisla == ["2", "1", "3"]  # PN 1 (únor) hned po PN 2, i když PN 3 (březen) je novější
+    assert poradi[poradi.index("navrhy") + 1] == "navrhy"
+    # autor podle sd.zip je mezi autory, i když ho Claude v textu nenašel (vrátil prázdný seznam)
+    assert q._pn_entry(pns[0])["autori"] == ["Jan"]
+
+
+def test_pn_autori_bez_duplicit():
+    q = NS.NavrhyFronta({"tisky": [], "pn": []}, {})
+    q.keys["10-pn1"] = "h"
+    q.store["h"] = {"b": ["Mění."], "autori": ["Eva Nová", "jan  novák"]}
+    e = q._pn_entry({"id": "10-pn1", "autor": "Jan Novák", "text": "x"})
+    assert e["autori"] == ["Jan Novák", "Eva Nová"]

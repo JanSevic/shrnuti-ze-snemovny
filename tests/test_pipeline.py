@@ -251,7 +251,7 @@ def test_navrhy_summaries(built):
     dist, state = built
     s = load(dist / "data" / "9" / "nsum" / "101.json")
     assert s["t10"]["s"] == "ok" and len(s["t10"]["b"]) == 3  # krátká důvodová zpráva → 3 odrážky
-    assert s["sd501"] == {"s": "ok", "b": ["Mění návrh 501."], "souvislost": "souvisí"}
+    assert s["sd501"] == {"s": "ok", "b": ["Mění návrh 501."], "souvislost": "souvisí", "autori": ["Jan Novák"]}
     s2 = load(dist / "data" / "9" / "nsum" / "102.json")
     assert s2["sd502"]["souvislost"] == "nesouvisí" and s2["sd502"]["duvod"].startswith("Návrh zavádí")
     assert load(dist / "data" / "9" / "nsum" / "200.json")["t11"]["s"] == "ok"

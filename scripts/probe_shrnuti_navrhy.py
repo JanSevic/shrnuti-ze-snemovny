@@ -86,5 +86,5 @@ for t in q.tisky.values():
 for p in q.pns:
     if (p["obd"], p["ct"]) in chci_pn and q.keys.get(p["id"]) in q.store:
         print(f"\n===== {p['id']} ({p['autor']}) k tisku {p['ct']}")
-        print(json.dumps(q._entry(p["id"], True), ensure_ascii=False, indent=1))
+        print(json.dumps(q._pn_entry(p), ensure_ascii=False, indent=1))
 print("\n===== KONEC")

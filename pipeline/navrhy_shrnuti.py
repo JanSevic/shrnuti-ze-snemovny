@@ -376,13 +376,19 @@ def render(p: dict, limit: int | None = None, casti: set[str] | None = None) -> 
         pod = pod2
         if p["w"]["zv"] > left:
             zv = zv_vyber(mapa_casti(p)[0], casti, max(0, left)) if casti is not None else _zkrat(zv, max(0, left))
-        log.info("Tisk %s: text pro kontext zkrácen na %d slov (z %d)", p["attrs"]["tisk"], limit, p["slov"])
     body = _tag("paragrafove_zneni", par) + _tag("duvodova_zprava_obecna_cast", p["ob"])
-    if zv:
-        body += _tag("duvodova_zprava_zvlastni_cast", zv)
+    zv_tag = _tag("duvodova_zprava_zvlastni_cast", zv) if zv else ""
+    if casti is None:
+        body += zv_tag
     for nazev, ls in pod:
         if ls:
             body += _tag("dokumentace_k_rozpoctu", ls, {"nazev": nazev})
+    # cíleně vybraná zvláštní část se liší dávku od dávky – až na konec, aby začátek kontextu
+    # (znění, obecná část) byl u všech dávek PN k témuž tisku stejný a dal se znovu použít z cache
+    if casti is not None:
+        body += zv_tag
+    if limit is not None and p["slov"] > limit:
+        log.info("Tisk %s: text pro kontext zkrácen na %d slov (z %d)", p["attrs"]["tisk"], wc(body), p["slov"])
     return body
 
 
@@ -681,9 +687,11 @@ class NavrhyFronta:
     def _pn_job(self, key, ctx: str, items: list[dict]) -> dict:
         # ctx (celý tisk, u obřích zkrácený od konce) slouží i pro hash PN, aby shrnutí nezáviselo na
         # tom, s jakými dalšími PN je v dávce; obří tisk dostane kontext vybraný podle PN v dávce
-        if self._zkracuje_se(key, sum(wc(x["text"]) for x in items)):
+        vyber = self._zkracuje_se(key, sum(wc(x["text"]) for x in items))
+        if vyber:
             ctx = self._tisk_context(key, [x["text"] for x in items])
-        return {"kind": "pn", "datum": max(x["datum"] for x in items), "tisk": key, "ctx": ctx, "items": items}
+        return {"kind": "pn", "datum": max(x["datum"] for x in items), "tisk": key, "ctx": ctx, "items": items,
+                "vyber": vyber}
 
     # --- rozhraní fronty
 
@@ -691,6 +699,11 @@ class NavrhyFronta:
         if self.todo:
             return self.todo[-1]
         return self.jobs[-1] if self.jobs else None
+
+    def navazuje(self) -> bool:
+        """Další je dávka PN k obřímu tisku, jehož začátek kontextu je právě v cache promptu."""
+        j = self._next()
+        return bool(j and j.get("navazuje"))
 
     def hlava(self) -> str | None:
         j = self._next()
@@ -710,9 +723,19 @@ class NavrhyFronta:
                 self._run_dil(job)
             else:
                 self._run_pn(job)
+                if job.get("vyber"):
+                    self._seskup(job["tisk"])
         except claude.StopSummaries:
             self.todo.append(job)
             raise
+
+    def _seskup(self, key) -> None:
+        """Další dávky PN k témuž obřímu tisku hned po sobě, dokud je jeho začátek v cache promptu
+        (prompt caching: opakovaný stejný začátek vstupu se nezpracovává znovu a čerpá méně limitu)."""
+        dalsi = [j for j in self.jobs if j["kind"] == "pn" and j["tisk"] == key]
+        if dalsi:
+            self.jobs = [j for j in self.jobs if not (j["kind"] == "pn" and j["tisk"] == key)]
+            self.todo += [j | {"navazuje": True} for j in dalsi]  # todo se bere od konce → nejnovější první
 
     def _call(self, system: str, prompt: str) -> str:
         return claude.call(prompt, system, config.NAVRHY_MODEL, config.NAVRHY_EFFORT)
@@ -881,6 +904,15 @@ class NavrhyFronta:
             return e
         return {"s": "pending" if has_text else "notext"}
 
+    def _pn_entry(self, p: dict) -> dict:
+        """Záznam PN; mezi autory je vždy i autor podle sd.zip – Claude vypisuje jen jména uvedená
+        v textu a některé PN jméno předkladatele vůbec neobsahují (např. SD 1130/10)."""
+        e = self._entry(p["id"], bool(p.get("text")))
+        if e["s"] == "ok" and p.get("autor"):
+            jmeno = lambda a: " ".join(str(a).split()).casefold()  # noqa: E731
+            e["autori"] = [p["autor"]] + [a for a in e.get("autori") or [] if jmeno(a) != jmeno(p["autor"])]
+        return e
+
     def _zakon_entry(self, t: dict) -> dict:
         return self._entry(t["id"], bool(self.parts.get((t["obd"], t["ct"]))))
 
@@ -891,7 +923,7 @@ class NavrhyFronta:
                 out[(t["obd"], o)][f"t{t['ct']}"] = self._zakon_entry(t)
         for p in self.pns:
             if p.get("shrnout"):
-                out[(p["obd"], p["osoba"])][f"sd{p['cislo']}"] = self._entry(p["id"], bool(p.get("text")))
+                out[(p["obd"], p["osoba"])][f"sd{p['cislo']}"] = self._pn_entry(p)
         return out
 
     def status_counts(self) -> dict:

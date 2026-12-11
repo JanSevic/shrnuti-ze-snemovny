@@ -229,6 +229,9 @@ class Fronta(Protocol):
     def uloz(self) -> None:
         """Uloží hotová shrnutí."""
 
+    # volitelně: def navazuje(self) -> bool – další úloha má přijít hned (stejný začátek promptu
+    # v cache); run() ji pak dá přednost před střídáním front
+
 
 def run(fronty: list[Fronta], limit: Limit) -> dict:
     """Střídá fronty od nejnovějších úloh, dokud nedojde práce, limit, strop volání nebo čas."""
@@ -253,7 +256,8 @@ def run(fronty: list[Fronta], limit: Limit) -> dict:
             if reason:
                 break
             newest = max(f.hlava()[:10] for f in akt)
-            f = min((f for f in akt if f.hlava()[:10] == newest), key=lambda f: spent[f.nazev])
+            f = next((f for f in akt if getattr(f, "navazuje", lambda: False)()), None) or \
+                min((f for f in akt if f.hlava()[:10] == newest), key=lambda f: spent[f.nazev])
             s0 = limit.spotreba
             f.krok()
             spent[f.nazev] = round(spent[f.nazev] + limit.spotreba - s0, 4)

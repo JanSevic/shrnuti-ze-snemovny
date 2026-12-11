@@ -374,8 +374,14 @@ web běží, noční běh funguje. Aktuální stav:
   (kontext 230–238 tis. slov, zvláštní část vybraná cíleně, souvislost souvisí / nesouvisí)
   a nejnovější dávka 4 PN k 77/10; 3 volání = 12 % pětihodinového limitu, bez oprav.
   SD 2620 má se zkopírovaným platným zněním 231 tis. slov, po jeho odříznutí ~20 tis.
-  Cílený výběr zvláštní části dělá kontext každé dávky jiný, takže se mezi dávkami k témuž
-  obřímu tisku nevyužije cache promptu (týká se jen tisků nad strop).
+  Opraveno 11. 12. (autor: „oprav chyby, kterých sis všiml“): (1) cíleně vybraná zvláštní část
+  je v kontextu PN až na konci, takže začátek (znění, obecná část) je u všech dávek k témuž obřímu
+  tisku stejný, a další dávky k tomuto tisku jdou hned po sobě (`NavrhyFronta.navazuje`, přednost
+  i před frontou projevů) – zbytek vstupu se vezme z cache promptu (prompt caching = opakovaný
+  stejný začátek vstupu se nezpracovává znovu a čerpá méně limitu). Na skutečném běhu zatím
+  neověřeno. (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
+  Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
+  Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
   rozsahu jinde nejsou (Hlídač státu, e-Sbírka/e-Legislativa, ODok KPL, Senát ani zrcadla na
   GitHubu je nenabízejí; e-Legislativa/ODok jen část vládních návrhů před podáním). Doporučení:
