@@ -420,9 +420,9 @@ def _people_on_site(dist: Path, obd: int) -> set[int]:
 
 
 def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | None = None,
-          only: set[tuple[int, int]] | None = None) -> dict[int, int]:
+          only: set[tuple[int, int]] | None = None, only_pn: set[tuple[int, int]] | None = None) -> dict[int, int]:
     """Stáhne a připraví návrhy; vrací počet návrhů zákonů podle období (pro periods.json).
-    `only` (ladicí skripty): jen vybrané tisky (obd, čt) a PN k nim."""
+    `only` (ladicí skripty): jen vybrané tisky (obd, čt) a PN k nim (`only_pn`: PN jen k těmto tiskům)."""
     periods = set(periods or config.NAVRHY_PERIODS) & set(config.NAVRHY_PERIODS)
     if not periods:
         return {}
@@ -434,7 +434,7 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
     tisky, pns = load_tables(tisky_zip, sd_zip, periods)
     if only is not None:
         tisky = {k: t for k, t in tisky.items() if k in only}
-        pns = {k: p for k, p in pns.items() if (p.obd, p.ct) in only}
+        pns = {k: p for k, p in pns.items() if (p.obd, p.ct) in (only if only_pn is None else only_pn)}
     st = Stahovani(config.NAVRHY_FETCH_MINUTES)
     workers = max(1, config.FETCH_WORKERS)
     on_site = {obd: _people_on_site(dist, obd) for obd in periods}

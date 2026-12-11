@@ -3,7 +3,7 @@ souhlasem autora): stáhne jen vybrané tisky a PN k nim, shrne je přes Claude 
 kontrolu odrážek a spotřebu limitu u každého volání. Nic nenasazuje ani neukládá do GitHub Release.
 
 Použití: probe_shrnuti_navrhy.py období čísla_tisků_k_shrnutí tisky_s_PN
-  tisky_s_PN: číslo = nejnovější dávka PN k tisku, číslo s * = všechny PN k tisku
+  tisky_s_PN: číslo = nejnovější dávka PN k tisku, číslo s * = všechny PN k tisku; „-“ místo tisků = žádné
   např.: probe_shrnuti_navrhy.py 10 64,324,383,313 77,64*
 """
 
@@ -15,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
-obd, zak, pn = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else ""
+obd, zak, pn = sys.argv[1], sys.argv[2].strip("-"), sys.argv[3] if len(sys.argv) > 3 else ""
 os.environ.setdefault("NAVRHY_FETCH_MINUTES", "60")
 
 from pipeline import claude, config, navrhy, opendata  # noqa: E402
@@ -34,7 +34,7 @@ config.STATE_DIR = Path(tempfile.mkdtemp())
 NS.STORE = config.STATE_DIR / "navrhy-summaries.jsonl.gz"
 t0 = time.monotonic()
 people = opendata.load_people(opendata.download_opendata("poslanci.zip"))
-navrhy.build(people, dist, work, {o}, only=only)
+navrhy.build(people, dist, work, {o}, only=only, only_pn=chci_pn)
 print(f"\n== stahování {(time.monotonic() - t0) / 60:.1f} min")
 w = NS.load_work(work)
 for t in w["tisky"]:

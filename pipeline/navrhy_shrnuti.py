@@ -755,6 +755,7 @@ class NavrhyFronta:
         if bad:
             problems.append("tyto citace nebyly doslovné: " + "; ".join(f"„{q}“" for q in bad))
         if problems and not job.get("fix"):
+            log.info("Návrh %s: opakuji (%s)", job["id"], "; ".join(problems))
             self.todo.append(job | {"fix": problems})
             self.stats["opakovani"] += 1
             return
@@ -847,6 +848,7 @@ class NavrhyFronta:
             if bad:
                 problems.append("tyto citace nebyly doslovné: " + "; ".join(f"„{q}“" for q in bad))
             if problems and not it.get("fix"):
+                log.info("PN %s: opakuji (%s)", it["id"], "; ".join(problems))
                 retry.append(it | {"fix": problems})
                 self.stats["opakovani"] += 1
                 continue
