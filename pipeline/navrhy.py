@@ -345,15 +345,21 @@ PODKLADY_ROZPOCTU = (
 
 def svazek_rozpoctu(head: list[str]) -> str | None:
     """Který svazek dokumentace k rozpočtu soubor je: písmeno svazku („A.“) na samostatném řádku
-    nebo před názvem a hned u něj název. Obsah dokumentace (titulní list se seznamem svazků)
-    zmiňuje oba názvy bez písmen, a proto se nepočítá."""
+    nebo před názvem a hned u něj název. Titulní list dokumentace s obsahem vyjmenovává víc
+    svazků (s písmeny i bez) – soubor, který odpovídá víc než jednomu svazku, se nepočítá."""
+    nalez = []
     for svazek, _, nazev in PODKLADY_ROZPOCTU:
         for i, x in enumerate(head):
-            if re.match(rf"(?i){svazek}\.\s*{nazev}", x):
-                return svazek
-            if re.fullmatch(rf"{svazek}\.", x) and any(re.match(rf"(?i){nazev}", y) for y in head[i + 1:i + 3]):
-                return svazek
-    return None
+            if re.match(rf"(?i){svazek}\.\s*{nazev}", x) or (
+                    re.fullmatch(rf"{svazek}\.", x) and any(re.match(rf"(?i){nazev}", y) for y in head[i + 1:i + 3])):
+                nalez.append(svazek)
+                break
+    if len(nalez) != 1:
+        return None
+    prvni = next(i for i, x in enumerate(head) if x.startswith(nalez[0] + "."))
+    if any(re.fullmatch(r"(?i)obsah:?", x) for x in head[:prvni]):  # svazek uvedený až v obsahu
+        return None
+    return nalez[0]
 
 
 def with_attachments(st: Stahovani, obd: int, ct: int, html: str, info: dict, rozpocet: bool) -> dict:

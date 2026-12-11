@@ -286,3 +286,14 @@ def test_svazek_rozpoctu():
                             "Makroekonomický rámec, fiskální politika a výdajový rámec na rok 2027",
                             "Zpráva k návrhu zákona o státním rozpočtu ČR na rok 2027"]) is None
     assert svazek_rozpoctu(["Ministerstvo financí", "C.", "Tabulková část"]) is None
+
+
+def test_svazek_rozpoctu_obsah_v_pdf():
+    from pipeline.navrhy import svazek_rozpoctu
+    # titulní list dokumentace z PDF (tisk 17/10): písmena i názvy svazků, ale je to obsah
+    assert svazek_rozpoctu(["Č.j.: MF- 27620/2025/2104-7", "DOKUMENTACE", "K NÁVRHU ZÁKONA O STÁTNÍM ROZPOČTU",
+                            "Obsah:", "A. Makroekonomický rámec, fiskální", "politika a výdajový rámec na rok",
+                            "2026", "B. Zpráva k návrhu zákona o státním", "rozpočtu ČR na rok 2026"]) is None
+    assert svazek_rozpoctu(["Obsah:", "A. Makroekonomický rámec, fiskální politika"]) is None
+    assert svazek_rozpoctu(["Ministerstvo financí", "Čj.: MF - 2303/2026/1101-1", "A.",
+                            "Makroekonomický rámec, fiskální politika a", "výdajový rámec na rok 2026", "Obsah"]) == "A"
