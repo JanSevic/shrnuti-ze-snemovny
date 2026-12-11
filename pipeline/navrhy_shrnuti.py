@@ -241,6 +241,79 @@ def _zkrat(ls: list[str], max_slov: int) -> list[str]:
     return out
 
 
+# --- cílený výběr zvláštní části DZ pro kontext PN u obřích tisků (autor 11. 12. 2026)
+JEDNOTKY = r"(?:první|druhé|třetí|čtvrté|páté|šesté|sedmé|osmé|deváté)"
+K_CASTI_RE = re.compile(r"(?i)^k\s+části\s+(.+?)(?:\s*[–—:,(-].*)?$")
+CAST_RE = re.compile(r"^ČÁST\s+(\S.*)$")
+CLANEK_RE = re.compile(r"^Čl\.\s*([IVXLCDM]+)\s*$")
+
+
+def _sjednot(s: str) -> str:
+    """Malá písmena a řadové číslovky v jednom tvaru („PADESÁTÁ ŠESTÁ“ i „padesáté šesté“ → „padesáté šesté“)."""
+    return re.sub(r"á\b", "é", s.lower())
+
+
+def mapa_casti(p: dict) -> tuple[list[tuple[str | None, list[str]]], dict[str, str]]:
+    """Zvláštní část rozdělená na oddíly „K části …“ [(číslovka části nebo None, řádky)] a mapa
+    článek (římsky) → část podle paragrafového znění (ČÁST … / Čl. …)."""
+    sekce: list[tuple[str | None, list[str]]] = []
+    for line in p["zv"]:
+        m = K_CASTI_RE.match(line)
+        if m or not sekce:
+            sekce.append((_sjednot(m.group(1)).strip() if m else None, []))
+        sekce[-1][1].append(line)
+    clanky, cast = {}, None
+    for line in p["par"]:
+        m = CAST_RE.match(line.strip())
+        if m:
+            slova = []
+            for w in m.group(1).split():
+                if not w.isupper():
+                    break
+                slova.append(w)
+            cast = _sjednot(" ".join(slova)) or None
+            continue
+        m = CLANEK_RE.match(line.strip())
+        if m and cast:
+            clanky.setdefault(m.group(1), cast)
+    return sekce, clanky
+
+
+def casti_v_textu(text: str, casti: set[str], clanky: dict[str, str]) -> set[str]:
+    """Části tisku, na které text odkazuje: „v části padesáté šesté“ nebo „čl. LXXX“."""
+    low = _sjednot(text)
+    out = {c for c in casti if re.search(rf"\bčást\w*\s+{re.escape(c)}(?!\s+{JEDNOTKY})", low)}
+    out |= {clanky[r.upper()] for r in re.findall(r"\bčl\.\s*([ivxlcdm]+)\b", low) if r.upper() in clanky}
+    return out
+
+
+def zv_vyber(sekce: list[tuple[str | None, list[str]]], chci: set[str], limit: int) -> list[str]:
+    """Zvláštní část do limitu slov: nejdřív úvod a oddíly k částem v `chci`, zbylé místo oddíly
+    od začátku; pořadí zůstává, vynechaná místa jsou označená."""
+    prednost = [i for i, (c, _) in enumerate(sekce) if c is None or c in chci]
+    ostatni = [i for i, (c, _) in enumerate(sekce) if not (c is None or c in chci)]
+    vzit: dict[int, list[str]] = {}
+    left = limit
+    for i in prednost + ostatni:
+        ls = sekce[i][1]
+        if _wl(ls) <= left:
+            vzit[i] = ls
+        elif i in prednost and left > 200:
+            vzit[i] = _zkrat(ls, left)
+        else:
+            continue
+        left -= _wl(vzit[i])
+    out, vynechano = [], False
+    for i in range(len(sekce)):
+        if i in vzit:
+            out += vzit[i]
+            vynechano = False
+        elif not vynechano:
+            out.append("[… zde vynecháno zdůvodnění částí, které pozměňovací návrhy v této dávce nezmiňují …]")
+            vynechano = True
+    return out
+
+
 def _attrs(d: dict) -> str:
     return " ".join(f'{k}="{str(v).replace(chr(34), chr(39))}"' for k, v in d.items())
 
@@ -285,9 +358,10 @@ def _tag(name: str, ls: list[str], attrs: dict | None = None) -> str:
     return f"{head}\n" + "\n".join(ls) + f"\n</{name}>\n"
 
 
-def render(p: dict, limit: int | None = None) -> str:
+def render(p: dict, limit: int | None = None, casti: set[str] | None = None) -> str:
     """Celý text návrhu; s limitem (kontext PN u obřích tisků) se krátí nejdřív zvláštní část,
-    pak dokumentace, paragrafové znění až nakonec."""
+    pak dokumentace, paragrafové znění až nakonec. S `casti` (části, které PN v dávce mění) se ze
+    zvláštní části berou přednostně oddíly k nim, jinak se zvláštní část zkracuje od konce."""
     par, zv, pod = p["par"], p["zv"], p["pod"]
     if limit is not None and p["slov"] > limit:
         left = limit - p["w"]["ob"]
@@ -300,7 +374,8 @@ def render(p: dict, limit: int | None = None) -> str:
             left -= _wl(ls)
             pod2.append((nazev, ls))
         pod = pod2
-        zv = zv if p["w"]["zv"] <= left else _zkrat(zv, max(0, left))
+        if p["w"]["zv"] > left:
+            zv = zv_vyber(mapa_casti(p)[0], casti, max(0, left)) if casti is not None else _zkrat(zv, max(0, left))
         log.info("Tisk %s: text pro kontext zkrácen na %d slov (z %d)", p["attrs"]["tisk"], limit, p["slov"])
     body = _tag("paragrafove_zneni", par) + _tag("duvodova_zprava_obecna_cast", p["ob"])
     if zv:
@@ -486,7 +561,18 @@ class NavrhyFronta:
     def _head(self, p: dict, **extra) -> str:
         return _attrs(p["attrs"] | extra)
 
-    def _tisk_context(self, key) -> str:
+    @staticmethod
+    def _kontext_limit(usn: str) -> int:
+        # celý tisk jako u shrnutí návrhu; u obřích tisků tolik, aby se s usneseními a dávkou PN vešel do modelu
+        return config.NAVRHY_MAX_SLOV - config.NAVRHY_PN_DAVKA_SLOV - wc(usn)
+
+    def _zkracuje_se(self, key) -> bool:
+        p, t = self.parts.get(key), self.tisky.get(key)
+        return bool(p and t) and p["slov"] > self._kontext_limit(usneseni_context(t.get("usneseni") or []))
+
+    def _tisk_context(self, key, pn_texty: list[str] | None = None) -> str:
+        """Kontext dávky PN: celý tisk a usnesení výborů. U obřího tisku, který se nevejde, se ze
+        zvláštní části DZ vybírají oddíly k částem, na které PN z `pn_texty` odkazují."""
         t = self.tisky.get(key)
         if not t:
             return f'<tisk tisk="{key[1]}/{key[0]}">\n(text tisku není k dispozici)\n</tisk>\n'
@@ -495,10 +581,15 @@ class NavrhyFronta:
             attrs = {"tisk": f"{t['ct']}/{t['obd']}", "nazev": t["nazev"], "uplny_nazev": t["uplny_nazev"]}
             return f"<tisk {_attrs(attrs)}>\n(text tisku není k dispozici)\n</tisk>\n"
         usn = usneseni_context(t.get("usneseni") or [])
-        # celý tisk jako u shrnutí návrhu; u obřích tisků tolik, aby se s usneseními a dávkou PN vešel do modelu
-        limit = config.NAVRHY_MAX_SLOV - config.NAVRHY_PN_DAVKA_SLOV - wc(usn)
+        limit = self._kontext_limit(usn)
+        casti = None
+        if pn_texty is not None and p["slov"] > limit:
+            sekce, clanky = mapa_casti(p)
+            vsechny = {c for c, _ in sekce if c}
+            casti = set().union(*(casti_v_textu(x, vsechny, clanky) for x in pn_texty))
+            log.info("Tisk %s: PN v dávce odkazují na části %s", p["attrs"]["tisk"], sorted(casti) or "–")
         attrs = {k: v for k, v in p["attrs"].items() if k != "id"}
-        return f"<tisk {_attrs(attrs)}>\n{render(p, limit)}</tisk>\n" + usn
+        return f"<tisk {_attrs(attrs)}>\n{render(p, limit, casti)}</tisk>\n" + usn
 
     def _zakon_jobs(self, t: dict) -> list[dict]:
         key = (t["obd"], t["ct"])
@@ -586,8 +677,11 @@ class NavrhyFronta:
                 jobs.append(self._pn_job(key, ctx_cache[key], cur))
         return jobs
 
-    @staticmethod
-    def _pn_job(key, ctx: str, items: list[dict]) -> dict:
+    def _pn_job(self, key, ctx: str, items: list[dict]) -> dict:
+        # ctx (celý tisk, u obřích zkrácený od konce) slouží i pro hash PN, aby shrnutí nezáviselo na
+        # tom, s jakými dalšími PN je v dávce; obří tisk dostane kontext vybraný podle PN v dávce
+        if self._zkracuje_se(key):
+            ctx = self._tisk_context(key, [x["text"] for x in items])
         return {"kind": "pn", "datum": max(x["datum"] for x in items), "tisk": key, "ctx": ctx, "items": items}
 
     # --- rozhraní fronty

@@ -297,3 +297,57 @@ def test_svazek_rozpoctu_obsah_v_pdf():
     assert svazek_rozpoctu(["Obsah:", "A. Makroekonomický rámec, fiskální politika"]) is None
     assert svazek_rozpoctu(["Ministerstvo financí", "Čj.: MF - 2303/2026/1101-1", "A.",
                             "Makroekonomický rámec, fiskální politika a", "výdajový rámec na rok 2026", "Obsah"]) == "A"
+
+
+def _obri_s_castmi(n=6):
+    rad = ["první", "druhá", "třetí", "čtvrtá", "pátá", "šestá", "sedmá", "osmá", "devátá", "desátá"]
+    rad_gen = ["první", "druhé", "třetí", "čtvrté", "páté", "šesté", "sedmé", "osmé", "deváté", "desáté"]
+    rim = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+    par, zv = ["Vládní návrh"], ["Zvláštní část"]
+    for i in range(n):
+        par += [f"ČÁST {rad[i].upper()}", f"Změna zákona č. {i}", f"Čl. {rim[i]}", f"V zákoně {i} se mění § {i}."]
+        zv += [f"K části {rad_gen[i]} – změna zákona č. {i}", f"Zdůvodnění {i}. " + "slovo " * 30]
+    return {"id": "10-t64", "obd": 10, "ct": 64, "vladni": True, "zakon": True, "nazev": "Velký", "uplny_nazev": "",
+            "predlozeno": "2026-01-01", "navrhovatel": "", "predkladatele": ["Ministr"], "shrnout": True, "osoby": [],
+            "soubor": "t006400.docx", "text": "\n".join(par + ["Důvodová zpráva", "Obecná část", "Obecně."] + zv)}
+
+
+def test_casti_v_textu_a_mapa():
+    p = NS.tisk_parts(_obri_s_castmi())
+    sekce, clanky = NS.mapa_casti(p)
+    assert [c for c, _ in sekce] == [None, "první", "druhé", "třetí", "čtvrté", "páté", "šesté"]
+    assert clanky["II"] == "druhé" and clanky["VI"] == "šesté"
+    vsechny = {c for c, _ in sekce if c}
+    assert NS.casti_v_textu("V části páté se v čl. II bod 3 zrušuje.", vsechny, clanky) == {"páté", "druhé"}
+    assert NS.casti_v_textu("ČÁST TŘETÍ se zrušuje.", vsechny, clanky) == {"třetí"}
+    # „části dvacáté první“ není část první
+    assert NS.casti_v_textu("V části dvacáté první …", {"první", "dvacáté první"}, {}) == {"dvacáté první"}
+
+
+def test_zv_vyber_prednost_a_poradi():
+    sekce = [(None, ["Zvláštní část"]), ("první", ["K části první", "a " * 50]), ("druhé", ["K části druhé", "b " * 50]),
+             ("třetí", ["K části třetí", "c " * 50])]
+    out = NS.zv_vyber(sekce, {"třetí"}, 60)
+    assert out[0] == "Zvláštní část" and "K části třetí" in out and "K části první" not in out
+    assert out.index("K části třetí") > out.index(next(x for x in out if x.startswith("[… zde vynecháno")))
+    # zbylé místo se doplní oddíly od začátku, pořadí zůstává
+    out = NS.zv_vyber(sekce, {"třetí"}, 120)
+    assert [x for x in out if x.startswith("K části")] == ["K části první", "K části třetí"]
+
+
+def test_pn_k_obrimu_tisku_dostane_zduvodneni_sve_casti(monkeypatch):
+    t = _obri_s_castmi(6)
+    p = NS.tisk_parts(t)
+    # strop tak, aby se vešlo znění, obecná část a jen asi dvě zdůvodnění
+    monkeypatch.setattr(config, "NAVRHY_PN_DAVKA_SLOV", 0)
+    monkeypatch.setattr(config, "NAVRHY_MAX_SLOV", p["w"]["par"] + p["w"]["ob"] + 75)
+    pn = {"id": "10-pn1", "obd": 10, "ct": 64, "cislo": 1, "autor": "Jan", "datum": "2026-02-01", "shrnout": True,
+          "text": "Pozměňovací návrh\nV části šesté čl. VI se slovo x nahrazuje slovem y."}
+    q = NS.NavrhyFronta({"tisky": [t | {"shrnout": False}], "pn": [pn]}, {})
+    job = next(j for j in q.jobs if j["kind"] == "pn")
+    assert "K části šesté" in job["ctx"] and "V zákoně 5 se mění § 5." in job["ctx"]  # zdůvodnění i celé znění
+    assert "K části páté" not in job["ctx"] and "[… zde vynecháno" in job["ctx"]
+    # hash PN nezávisí na výběru (stejný PN v jiné dávce = stejné shrnutí)
+    pn2 = pn | {"id": "10-pn2", "cislo": 2, "text": "Pozměňovací návrh\nV části první se mění …"}
+    q2 = NS.NavrhyFronta({"tisky": [t | {"shrnout": False}], "pn": [pn, pn2]}, {})
+    assert q2.keys["10-pn1"] == q.keys["10-pn1"]
