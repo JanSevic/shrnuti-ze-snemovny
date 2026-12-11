@@ -366,6 +366,16 @@ web běží, noční běh funguje. Aktuální stav:
   slov; skutečné zdůvodnění čísel je ve svazku B „Zpráva k návrhu zákona o státním rozpočtu“
   (t0324l0, 28 tis. slov: priority, příjmy, výdaje, komentáře ke kapitolám, vztahy k EU, tabulky)
   a A „Makroekonomický rámec, fiskální politika a výdajový rámec“ (t0324k0, 8 tis.).
+  *Zkouška shrnutí přes Claude 11. 12.* (`scripts/probe_shrnuti_navrhy.py`, se souhlasem autora;
+  běhy 48765604713 a 48776533002): 383/10 (10 odrážek), 324/10 s A+B (10), 313/10 (3), 64/10
+  po 3 dílech + celkové (15) – vše v pravidlech (počet, ≤ 35 slov); 9 volání = 16 %
+  pětihodinového limitu (64/10 sám ~10 %), 1 % týdenního; volání 0,3–1,9 min. Dvě volání
+  opravná (důvod se nelogoval – doplněno `opakuji (…)`). PN: SD 2620 a SD 2346 k 64/10
+  (kontext 230–238 tis. slov, zvláštní část vybraná cíleně, souvislost souvisí / nesouvisí)
+  a nejnovější dávka 4 PN k 77/10; 3 volání = 12 % pětihodinového limitu, bez oprav.
+  SD 2620 má se zkopírovaným platným zněním 231 tis. slov, po jeho odříznutí ~20 tis.
+  Cílený výběr zvláštní části dělá kontext každé dávky jiný, takže se mezi dávkami k témuž
+  obřímu tisku nevyužije cache promptu (týká se jen tisků nad strop).
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
   rozsahu jinde nejsou (Hlídač státu, e-Sbírka/e-Legislativa, ODok KPL, Senát ani zrcadla na
   GitHubu je nenabízejí; e-Legislativa/ODok jen část vládních návrhů před podáním). Doporučení:
