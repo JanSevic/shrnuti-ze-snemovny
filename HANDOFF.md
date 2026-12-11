@@ -351,7 +351,18 @@ web běží, noční běh funguje. Aktuální stav:
   „Dokumentace“ s obsahem (t0324j0.docx, t0017j0.pdf) se dřív chybně bral jako A i B –
   opraveno. Správně: 324/10, 17/10, 94/10, 32/9, 315/9, 549/9 (A 6–8 tis. slov, B 25–35 tis.;
   B v 9. obd. jen PDF); 805/9 neověřeno (psp.cz během zkoušky neodpovídal). Kódy polí Wordu
-  v textech po úpravě nezůstávají. Státní rozpočet: vlastní důvodová zpráva (t0324i0) má jen ~1 000
+  v textech po úpravě nezůstávají.
+  **Autor 11. 12.:** schválil 4 technické volby výše (55 000 slov → 15 odrážek, díl 120 tis.,
+  dílčí shrnutí ≤ 25 × 40 slov, zkracování kontextu PN). Pro PN je důležitější paragrafové znění
+  (v jakém kontextu se co mění) – zůstává celé, stejně jako obecná část DZ. Zvláštní část DZ
+  se u obřích tisků **vybírá cíleně**: nejdřív oddíly „K části …“ k částem, na které PN v dávce
+  odkazují („v části padesáté šesté“, „čl. LXXX“ → část podle paragrafového znění), zbylé místo
+  oddíly od začátku, vynechaná místa označená. Hash PN se počítá z kontextu bez výběru (shrnutí
+  nezávisí na tom, s jakými PN je v dávce). Místo pro tisk = 250 000 − max(12 000, skutečná délka
+  PN v dávce) − usnesení. Ověřeno (`scripts/probe_pn_obri.py 10 64`): 64/10 má ve zvláštní
+  části 150 oddílů „K části …“ (největší k části 23: 72 tis. slov), 141 článků přiřazeno
+  k částem; oba PN k tisku (SD 2620 – 20 tis. slov, SD 2346) dostaly zdůvodnění všech částí,
+  na které odkazují. Státní rozpočet: vlastní důvodová zpráva (t0324i0) má jen ~1 000
   slov; skutečné zdůvodnění čísel je ve svazku B „Zpráva k návrhu zákona o státním rozpočtu“
   (t0324l0, 28 tis. slov: priority, příjmy, výdaje, komentáře ke kapitolám, vztahy k EU, tabulky)
   a A „Makroekonomický rámec, fiskální politika a výdajový rámec“ (t0324k0, 8 tis.).

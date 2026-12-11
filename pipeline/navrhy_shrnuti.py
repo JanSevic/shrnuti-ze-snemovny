@@ -562,13 +562,14 @@ class NavrhyFronta:
         return _attrs(p["attrs"] | extra)
 
     @staticmethod
-    def _kontext_limit(usn: str) -> int:
-        # celý tisk jako u shrnutí návrhu; u obřích tisků tolik, aby se s usneseními a dávkou PN vešel do modelu
-        return config.NAVRHY_MAX_SLOV - config.NAVRHY_PN_DAVKA_SLOV - wc(usn)
+    def _kontext_limit(usn: str, davka_slov: int = 0) -> int:
+        # celý tisk jako u shrnutí návrhu; u obřích tisků tolik, aby se s usneseními a dávkou PN vešel
+        # pod strop (dávka nejméně NAVRHY_PN_DAVKA_SLOV, jeden dlouhý PN i víc)
+        return config.NAVRHY_MAX_SLOV - max(config.NAVRHY_PN_DAVKA_SLOV, davka_slov) - wc(usn)
 
-    def _zkracuje_se(self, key) -> bool:
+    def _zkracuje_se(self, key, davka_slov: int = 0) -> bool:
         p, t = self.parts.get(key), self.tisky.get(key)
-        return bool(p and t) and p["slov"] > self._kontext_limit(usneseni_context(t.get("usneseni") or []))
+        return bool(p and t) and p["slov"] > self._kontext_limit(usneseni_context(t.get("usneseni") or []), davka_slov)
 
     def _tisk_context(self, key, pn_texty: list[str] | None = None) -> str:
         """Kontext dávky PN: celý tisk a usnesení výborů. U obřího tisku, který se nevejde, se ze
@@ -581,7 +582,7 @@ class NavrhyFronta:
             attrs = {"tisk": f"{t['ct']}/{t['obd']}", "nazev": t["nazev"], "uplny_nazev": t["uplny_nazev"]}
             return f"<tisk {_attrs(attrs)}>\n(text tisku není k dispozici)\n</tisk>\n"
         usn = usneseni_context(t.get("usneseni") or [])
-        limit = self._kontext_limit(usn)
+        limit = self._kontext_limit(usn, sum(wc(x) for x in pn_texty or []))
         casti = None
         if pn_texty is not None and p["slov"] > limit:
             sekce, clanky = mapa_casti(p)
@@ -680,7 +681,7 @@ class NavrhyFronta:
     def _pn_job(self, key, ctx: str, items: list[dict]) -> dict:
         # ctx (celý tisk, u obřích zkrácený od konce) slouží i pro hash PN, aby shrnutí nezáviselo na
         # tom, s jakými dalšími PN je v dávce; obří tisk dostane kontext vybraný podle PN v dávce
-        if self._zkracuje_se(key):
+        if self._zkracuje_se(key, sum(wc(x["text"]) for x in items)):
             ctx = self._tisk_context(key, [x["text"] for x in items])
         return {"kind": "pn", "datum": max(x["datum"] for x in items), "tisk": key, "ctx": ctx, "items": items}
 

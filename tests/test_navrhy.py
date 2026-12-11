@@ -351,3 +351,16 @@ def test_pn_k_obrimu_tisku_dostane_zduvodneni_sve_casti(monkeypatch):
     pn2 = pn | {"id": "10-pn2", "cislo": 2, "text": "Pozměňovací návrh\nV části první se mění …"}
     q2 = NS.NavrhyFronta({"tisky": [t | {"shrnout": False}], "pn": [pn, pn2]}, {})
     assert q2.keys["10-pn1"] == q.keys["10-pn1"]
+
+
+def test_dlouhy_pn_zmensi_misto_pro_tisk(monkeypatch):
+    t = _obri_s_castmi(6)
+    p = NS.tisk_parts(t)
+    monkeypatch.setattr(config, "NAVRHY_PN_DAVKA_SLOV", 5)
+    monkeypatch.setattr(config, "NAVRHY_MAX_SLOV", p["slov"] + 10)  # tisk se vejde jen s krátkou dávkou
+    pn = {"id": "10-pn1", "obd": 10, "ct": 64, "cislo": 1, "autor": "Jan", "datum": "2026-02-01", "shrnout": True,
+          "text": "V části první se mění. " + "slovo " * 100}
+    q = NS.NavrhyFronta({"tisky": [t | {"shrnout": False}], "pn": [pn]}, {})
+    job = next(j for j in q.jobs if j["kind"] == "pn")
+    assert "K části první" in job["ctx"] and "[… zde vynecháno" in job["ctx"]
+    assert len(job["ctx"].split()) + 100 <= config.NAVRHY_MAX_SLOV + 30  # (tagy a atributy navíc)
