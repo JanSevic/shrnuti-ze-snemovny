@@ -37,7 +37,7 @@ permissions:
 jobs:
   dump:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 240  # zkouška shrnutí návrhů přes Claude (dlouhé vstupy, Opus)
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
