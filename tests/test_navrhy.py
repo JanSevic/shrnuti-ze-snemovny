@@ -420,3 +420,21 @@ def test_pn_autori_bez_duplicit():
     q.store["h"] = {"b": ["Mění."], "autori": ["Eva Nová", "jan  novák"]}
     e = q._pn_entry({"id": "10-pn1", "autor": "Jan Novák", "text": "x"})
     assert e["autori"] == ["Jan Novák", "Eva Nová"]
+
+
+def test_volitelna_otevrena_data_pri_vypadku(tmp_path, monkeypatch):
+    """Nepovinný soubor otevřených dat, který není v cache, při výpadku psp.cz neshodí běh."""
+    from pipeline import fetch, opendata
+
+    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+
+    def vypadek(url, dest, **kw):
+        raise RuntimeError(f"Nepodařilo se stáhnout {url}")
+
+    monkeypatch.setattr(fetch, "fetch", vypadek)
+    assert opendata.download_opendata("tisky.zip", required=False) is None
+    try:
+        opendata.download_opendata("poslanci.zip")
+        assert False, "povinný soubor má chybu ohlásit"
+    except RuntimeError:
+        pass
