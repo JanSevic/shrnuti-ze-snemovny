@@ -3,7 +3,8 @@ souhlasem autora): stáhne jen vybrané tisky a PN k nim, shrne je přes Claude 
 kontrolu odrážek a spotřebu limitu u každého volání. Nic nenasazuje ani neukládá do GitHub Release.
 
 Použití: probe_shrnuti_navrhy.py období čísla_tisků_k_shrnutí tisky_s_PN
-  tisky_s_PN: číslo = nejnovější dávka PN k tisku, číslo s * = všechny PN k tisku; „-“ místo tisků = žádné
+  tisky_s_PN: číslo = nejnovější dávka PN k tisku, číslo s * = všechny PN k tisku, číslo:N = N nejnovějších
+  dávek; „-“ místo tisků = žádné
   např.: probe_shrnuti_navrhy.py 10 64,324,383,313 77,64*
 """
 
@@ -25,8 +26,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 o = int(obd)
 chci_z = {f"{obd}-t{x}" for x in zak.split(",") if x}
 pn_args = [x for x in pn.split(",") if x]
-chci_pn = {(o, int(x.rstrip("*"))) for x in pn_args}
-pn_vse = {(o, int(x.rstrip("*"))) for x in pn_args if x.endswith("*")}
+chci_pn = {(o, int(x.rstrip("*").split(":")[0])) for x in pn_args}
+pn_pocet = {(o, int(x.rstrip("*").split(":")[0])): (None if x.endswith("*") else int(x.split(":")[1]) if ":" in x else 1)
+            for x in pn_args}
 only = {(o, int(x)) for x in zak.split(",") if x} | chci_pn
 
 dist, work = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
@@ -49,7 +51,8 @@ q = NS.NavrhyFronta(w, {})
 vybrane = [j for j in q.jobs if j["kind"] in ("zakon", "dil") and j["id"] in chci_z]  # dil = obří návrh po dílech
 for key in chci_pn:
     d = [j for j in q.jobs if j["kind"] == "pn" and j["tisk"] == key]
-    vybrane += d if key in pn_vse else d[-1:]  # jinak jen první (nejnovější) dávka
+    d.sort(key=lambda j: j["datum"])
+    vybrane += d if pn_pocet[key] is None else d[-pn_pocet[key]:]  # nejnovější dávky
 q.jobs = sorted(vybrane, key=lambda j: j["datum"])
 print("\n== vybrané úlohy (druh, položky, odrážek, slov vstupu):",
       [(j["kind"], j.get("id") or [i["id"] for i in j["items"]], j.get("n"),
@@ -66,10 +69,12 @@ orig = q.krok
 def krok():
     nxt = q.todo[-1] if q.todo else q.jobs[-1]
     s0, f0, t1 = lim.spotreba, lim.five, time.monotonic()
+    u0 = dict(claude.USAGE)
     orig()
+    du = {k.replace("_input_tokens", ""): int(claude.USAGE[k] - u0.get(k, 0)) for k in claude.USAGE}
     print(f"   volání {nxt['kind']} {nxt.get('id') or nxt.get('tisk')} {nxt.get('poradi', '')}: "
           f"{(time.monotonic() - t1) / 60:.1f} min, pětihodinový limit {f0} → {lim.five} "
-          f"(přírůstek {lim.spotreba - s0:+.2f}); stats {dict(q.stats)}", flush=True)
+          f"(přírůstek {lim.spotreba - s0:+.2f}); tokeny {du}; stats {dict(q.stats)}", flush=True)
 
 
 q.krok = krok

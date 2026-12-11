@@ -162,14 +162,16 @@ def call(prompt: str, system: str, model: str, effort: str | None = None) -> str
     if not exe:
         raise StopSummaries("Příkaz `claude` není nainstalovaný (npm i -g @anthropic-ai/claude-code)")
     base = [exe, "-p", "--output-format", "stream-json", "--verbose", "--model", model, "--max-turns", "1",
-            "--system-prompt", system] + (["--effort", effort] if effort else [])
+            "--system-prompt-file", "system.txt"] + (["--effort", effort] if effort else [])
+    # systémový prompt ze souboru: u PN obsahuje celý tisk (až ~1,7 MB), to se do argumentu příkazu nevejde
     variants = [_TOOLS_ARGS] if _TOOLS_ARGS is not None else [
         ["--tools", ""],
         ["--disallowedTools", "Bash,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task,TodoWrite"],
     ]
     last_err = ""
     for extra in variants:
-        with tempfile.TemporaryDirectory() as cwd:  # prázdný adresář – žádný CLAUDE.md, žádné soubory
+        with tempfile.TemporaryDirectory() as cwd:  # prázdný adresář – žádný CLAUDE.md, jen systémový prompt
+            Path(cwd, "system.txt").write_text(system, encoding="utf-8")
             proc = subprocess.run(base + extra, input=prompt, capture_output=True, text=True, timeout=1800, cwd=cwd)
         out, err = proc.stdout, proc.stderr.strip()
         if proc.returncode != 0 and re.search(r"unknown option|unknown argument|error: option", err, re.I):
