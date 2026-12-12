@@ -401,11 +401,20 @@ web běží, noční běh funguje. Aktuální stav:
   **Obří tisk 64/10 (12. 12., běh 48975297278, SD 2346 + SD 2620, každý zvlášť):** 1. volání
   zapsalo do cache 787 tis. tokenů, 2. přečetlo jen 383 tis. a 372 tis. zapsalo znovu (+6 %
   pětihodinového limitu; 1. volání neznámo, limit už byl načatý – celkem odhadem ~15 %).
-  Příčina: stálá část se krátila podle velikosti dávky (SD 2620 má po odříznutí platného znění
-  ~20 tis. slov, SD 2346 3 tis.), takže systémové prompty se lišily. Opraveno: o zkrácení i o
-  délce stálé části se rozhoduje za celý tisk podle největší dávky (`rezerva`), menší dávka
-  dostane volné místo do výběru zvláštní části (`zv_navic`); hash PN beze změny. Shrnutí obou
-  PN v pořádku, bez oprav (SD 2620 souvisí, SD 2346 nesouvisí). Oprava zatím neověřená během. (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
+  Shrnutí obou PN v pořádku, bez oprav (SD 2620 souvisí, SD 2346 nesouvisí). Domněnka, že se
+  stálá část lišila podle velikosti dávky, byla **mylná** (ověřovací běh 49014717056 ukázal
+  stejných 382 863 tokenů z cache). Úprava `rezerva`/`zv_navic` (aabeffa) přesto zůstává – řeší
+  jiný případ: malá dávka by se s tiskem vešla celá a velká ne, pak by se systémové prompty lišily
+  (test `test_davky_pn_k_obrimu_tisku_stejna_stala_cast`). **Skutečná příčina:** z cache se čte
+  celá stálá část (znění, obecná část, dokumentace ≈ 383 tis. tokenů); cíleně vybraná zvláštní
+  část ve zprávě má u 64/10 dalších ≈ 370–400 tis. tokenů, protože výběr dorovnává volné místo
+  do stropu oddíly od začátku (`zv_vyber`), a ta se platí u každé dávky i opravy znovu.
+  **Ověřovací běh 49014717056:** limit před během 25 %, po 3 voláních (SD 2620 + oprava, SD 2346)
+  35 % + neznámá cena posledního volání. **`rate_limit_event` hlásí stav na začátku volání**
+  (volání s 787 tis. tokeny zápisu ukázalo +0 %, jeho cena se objevila až u dalšího volání), takže
+  přírůstek patří předchozímu volání: 1. volání ~7 %, 2. ~3 %, 3. odhadem ~3 %. Totéž zkresluje
+  rozdělení 50 : 50 v `claude.run` (spotřeba se připíše frontě dalšího volání) i týdenní podíl
+  shrnutí (cena posledního volání běhu se nezapočte) – návrh opravy čeká na autora. (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
