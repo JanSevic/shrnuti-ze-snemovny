@@ -425,7 +425,16 @@ web běží, noční běh funguje. Aktuální stav:
   výběr zvláštní části ~73 tis. slov – oprávněně) zapsal 666 tis. tokenů a stál 5 %; SD 2346
   (výběr ~12 tis. slov) přečetl 383 tis. z cache, zapsal 45 tis. a stál < 1 %. Celkem ~5 %
   místo ~13 %, bez oprav; shrnutí obou PN obsahově stejná jako dřív (souvisí / nesouvisí).
-  Fronta `navrhy` má `limit_5h` 0,05 = celá spotřeba (dřív se cena posledního volání ztrácela). (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
+  Fronta `navrhy` má `limit_5h` 0,05 = celá spotřeba (dřív se cena posledního volání ztrácela).
+  **Větší zkouška jako v noci 12. 12. (autor: „Udělej větší zkoušku“, 30 % pětihodinového limitu,
+  jen fronta návrhů; `scripts/probe_noc.py 10 0.30`, běh 49036763651):** stahování 25 min
+  (193 tisků, 1140 PN, vše s textem), 408 úloh; limit 30 → 58 % (týdenní 39 → 42 %), 43 volání,
+  hotovo 5 návrhů zákonů (386, 385, 383, 381, 380) a 83 PN, zbývá 378 úloh; vše `ok`, žádné
+  selhání, odrážky ≤ 35 slov, souvislost 62 souvisí / 13 nesouvisí / 8 sporné (namátkou
+  zkontrolováno, rozumné). **14 ze 43 volání bylo opravných** (11× odrážka přes 35 slov,
+  3× nedoslovná citace, 1× 5 odrážek u PN); oprava návrhu zákona posílá celý text znovu, takže
+  stojí stejně jako první volání (t386 2 + 2 %, t383 1 + 1 %). SD 2662 a 2664 (Turek, téměř
+  shodný text) mají shodné shrnutí. Report: shrnutí všech výsledků (mimo repozitář). (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
