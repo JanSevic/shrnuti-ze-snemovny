@@ -81,7 +81,8 @@ def krok():
     du = {k.replace("_input_tokens", ""): int(claude.USAGE[k] - u0.get(k, 0)) for k in claude.USAGE}
     print(f"   volání {nxt['kind']} {nxt.get('id') or nxt.get('tisk')} {nxt.get('poradi', '')}: "
           f"{(time.monotonic() - t1) / 60:.1f} min, pětihodinový limit {f0} → {lim.five} "
-          f"(přírůstek {lim.spotreba - s0:+.2f}); tokeny {du}; stats {dict(q.stats)}", flush=True)
+          f"(přírůstek {lim.spotreba - s0:+.2f} = cena PŘEDCHOZÍHO volání); tokeny {du}; "
+          f"stats {dict(q.stats)}", flush=True)
 
 
 q.krok = krok

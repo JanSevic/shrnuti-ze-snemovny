@@ -183,6 +183,37 @@ def test_stahovani_waits_for_outage_probe(tmp_path, monkeypatch):
 
 
 
+def test_spotreba_pripsana_predchozimu_volani(tmp_path, monkeypatch):
+    """rate_limit_event hlásí stav na začátku volání: přírůstek patří frontě předchozího volání
+    a cenu posledního volání zjistí krátké volání po běhu."""
+    monkeypatch.setattr(config, "SUMMARY_MAX_CALLS", 100)
+    stav = {"u": 0.10}
+    ceny = {"projevy": 0.01, "navrhy": 0.05}
+    volani = []
+
+    def fake_call(prompt, system, model, effort=None):
+        claude.LIMIT.zacatek_volani()
+        claude.LIMIT.observe({"unifiedWindows": {"five_hour": {"utilization": round(stav["u"], 4), "resetsAt": 1000},
+                                                 "seven_day": {"utilization": round(stav["u"], 4), "resetsAt": 9e9}}})
+        stav["u"] += ceny.get(system, 0.0)
+        volani.append(system)
+        return "OK"
+
+    class Q(FakeQueue):
+        def krok(self):
+            self.done.append(self.dates.pop())
+            claude.call("x", self.nazev, "m")
+
+    monkeypatch.setattr(claude, "call", fake_call)
+    a = Q("projevy", ["2026-01-01", "2026-03-01"])
+    b = Q("navrhy", ["2026-02-01", "2026-03-02"])
+    lim = claude.Limit(tmp_path / "l.json")
+    info = claude.run([a, b], lim)
+    assert volani == ["navrhy", "projevy", "navrhy", "projevy", "Odpovídej jedním slovem."]
+    assert info["fronty"]["navrhy"]["limit_5h"] == 0.1 and info["fronty"]["projevy"]["limit_5h"] == 0.02
+    assert lim.spotreba == 0.12 and lim.automat == 0.12
+
+
 def test_limit_spotreba_z_prirustku():
     lim = claude.Limit(Path("/nonexistent/l.json"))
     ev = lambda u, r: {"unifiedWindows": {"five_hour": {"utilization": u, "resetsAt": r}}}  # noqa: E731
@@ -332,9 +363,10 @@ def test_zv_vyber_prednost_a_poradi():
     out = NS.zv_vyber(sekce, {"třetí"}, 60)
     assert out[0] == "Zvláštní část" and "K části třetí" in out and "K části první" not in out
     assert out.index("K části třetí") > out.index(next(x for x in out if x.startswith("[… zde vynecháno")))
-    # zbylé místo se doplní oddíly od začátku, pořadí zůstává
-    out = NS.zv_vyber(sekce, {"třetí"}, 120)
+    # zbylé místo se nedorovnává jinými oddíly, pořadí zůstává
+    out = NS.zv_vyber(sekce, {"první", "třetí"}, 1000)
     assert [x for x in out if x.startswith("K části")] == ["K části první", "K části třetí"]
+    assert NS.zv_vyber(sekce, {"třetí"}, 1000).count("K části první") == 0
 
 
 def test_pn_k_obrimu_tisku_dostane_zduvodneni_sve_casti(monkeypatch):

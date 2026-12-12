@@ -414,7 +414,13 @@ web běží, noční běh funguje. Aktuální stav:
   (volání s 787 tis. tokeny zápisu ukázalo +0 %, jeho cena se objevila až u dalšího volání), takže
   přírůstek patří předchozímu volání: 1. volání ~7 %, 2. ~3 %, 3. odhadem ~3 %. Totéž zkresluje
   rozdělení 50 : 50 v `claude.run` (spotřeba se připíše frontě dalšího volání) i týdenní podíl
-  shrnutí (cena posledního volání běhu se nezapočte) – návrh opravy čeká na autora. (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
+  shrnutí (cena posledního volání běhu se nezapočte). **Opraveno 12. 12. (autor: „Ano a ano“):**
+  (a) `zv_vyber` bere ze zvláštní části jen úvod a oddíly k částem, které PN v dávce mění, bez
+  dorovnávání dalšími oddíly; (b) `Limit.zacatek_volani()` před každým voláním – přírůstek se
+  připíše frontě předchozího volání (`Limit.podle_front`, z toho `run` bere 50 : 50) a po běhu
+  `_stav_po_behu` udělá krátké volání („OK“, týmž modelem jako poslední volání), aby se
+  započetla i cena posledního volání (pětihodinový i týdenní podíl). Hash PN beze změny
+  (počítá se z kontextu bez výběru). Zatím neověřeno během. (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném

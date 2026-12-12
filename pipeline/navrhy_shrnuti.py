@@ -294,17 +294,17 @@ def casti_v_textu(text: str, casti: set[str], clanky: dict[str, str]) -> set[str
 
 
 def zv_vyber(sekce: list[tuple[str | None, list[str]]], chci: set[str], limit: int) -> list[str]:
-    """Zvláštní část do limitu slov: nejdřív úvod a oddíly k částem v `chci`, zbylé místo oddíly
-    od začátku; pořadí zůstává, vynechaná místa jsou označená."""
-    prednost = [i for i, (c, _) in enumerate(sekce) if c is None or c in chci]
-    ostatni = [i for i, (c, _) in enumerate(sekce) if not (c is None or c in chci)]
+    """Zvláštní část do limitu slov: jen úvod a oddíly k částem v `chci` (bez dorovnávání dalšími
+    oddíly – ty by se platily u každé dávky znovu, autor 12. 12. 2026); pořadí zůstává,
+    vynechaná místa jsou označená."""
     vzit: dict[int, list[str]] = {}
     left = limit
-    for i in prednost + ostatni:
-        ls = sekce[i][1]
+    for i, (c, ls) in enumerate(sekce):
+        if not (c is None or c in chci):
+            continue
         if _wl(ls) <= left:
             vzit[i] = ls
-        elif i in prednost and left > 200:
+        elif left > 200:
             vzit[i] = _zkrat(ls, left)
         else:
             continue

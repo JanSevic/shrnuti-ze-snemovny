@@ -14,9 +14,12 @@ Rozpočet (rozhodnutí autora 10. 12. 2026):
 
 Fronta: projevy i návrhy se zpracovávají od nejnovějších (podle data); při stejném datu
 dostane přednost ta fronta, která v tomto běhu zatím spotřebovala méně limitu – tedy 50 : 50.
-Spotřeba volání = přírůstek `five_hour.utilization`, který Claude nahlásí během volání oproti
-poslední známé hodnotě (po 1 %, takže jednotlivá volání často ukážou 0 a některá 1–2 %;
-součet přírůstků ale přesně odpovídá celkové spotřebě, takže se rozdělení v průměru vyrovná).
+Spotřeba volání = přírůstek `five_hour.utilization` oproti poslední známé hodnotě (po 1 %,
+takže jednotlivá volání často ukážou 0 a některá 1–2 %; součet přírůstků ale přesně odpovídá
+celkové spotřebě, takže se rozdělení v průměru vyrovná). `rate_limit_event` hlásí stav na
+začátku volání, bez jeho vlastní spotřeby (ověřeno 12. 12. 2026: volání se 787 tis. tokeny
+ukázalo +0 %, jeho cena se objevila až u dalšího), proto se přírůstek připíše frontě
+PŘEDCHOZÍHO volání a na konci běhu se stav zjistí ještě jedním krátkým voláním.
 """
 
 from __future__ import annotations
@@ -65,6 +68,16 @@ class Limit:
         self.run_start7: float | None = None
         self._reset5: float | None = None
         self.spotreba = 0.0  # součet přírůstků pětihodinového limitu v tomto běhu (0–1 na okno)
+        self.podle_front: dict[str, float] = defaultdict(float)  # z toho podle front
+        self.kdo: str | None = None  # fronta, která právě volá (nastavuje run)
+        self._predchozi: str | None = None  # fronta předchozího volání
+        self._komu: str | None = None  # komu patří přírůstek hlášený v tomto volání
+        self._volani = False  # zacatek_volani() se používá (jinak přírůstek patří frontě `kdo`)
+
+    def zacatek_volani(self) -> None:
+        """Volá se před každým voláním Claude: přírůstek hlášený v něm patří předchozímu volání."""
+        self._volani = True
+        self._komu, self._predchozi = self._predchozi, self.kdo
 
     @property
     def automat(self) -> float:
@@ -86,7 +99,11 @@ class Limit:
             reset5 = float(five["resetsAt"]) if five.get("resetsAt") else None
             if self.five is not None:  # první hodnota v běhu je výchozí stav, ne spotřeba
                 nove_okno = reset5 is not None and self._reset5 is not None and abs(reset5 - self._reset5) > 600
-                self.spotreba = round(self.spotreba + (u5 if nove_okno else max(0.0, u5 - self.five)), 4)
+                d = u5 if nove_okno else max(0.0, u5 - self.five)
+                self.spotreba = round(self.spotreba + d, 4)
+                komu = self._komu if self._volani else self.kdo
+                if komu and d:
+                    self.podle_front[komu] = round(self.podle_front[komu] + d, 4)
             self.five, self._reset5 = u5, reset5 or self._reset5
         if seven.get("utilization") is None:
             return
@@ -153,11 +170,13 @@ class Limit:
 USAGE: dict = defaultdict(float)
 _TOOLS_ARGS: list[str] | None = None
 LIMIT: Limit | None = None  # nastaví run(); volání mimo frontu limit jen nesledují
+_POSLEDNI_MODEL: str | None = None  # model posledního volání (pro zjištění stavu limitu po běhu)
 
 
 def call(prompt: str, system: str, model: str, effort: str | None = None) -> str:
     """Jedno volání Claude; vrací text odpovědi (spotřebu limitu zaznamená LIMIT)."""
-    global _TOOLS_ARGS
+    global _TOOLS_ARGS, _POSLEDNI_MODEL
+    _POSLEDNI_MODEL = model
     exe = shutil.which("claude")
     if not exe:
         raise StopSummaries("Příkaz `claude` není nainstalovaný (npm i -g @anthropic-ai/claude-code)")
@@ -168,6 +187,8 @@ def call(prompt: str, system: str, model: str, effort: str | None = None) -> str
         ["--tools", ""],
         ["--disallowedTools", "Bash,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task,TodoWrite"],
     ]
+    if LIMIT is not None:
+        LIMIT.zacatek_volani()
     last_err = ""
     for extra in variants:
         with tempfile.TemporaryDirectory() as cwd:  # prázdný adresář – žádný CLAUDE.md, jen systémový prompt
@@ -235,13 +256,26 @@ class Fronta(Protocol):
     # v cache); run() ji pak dá přednost před střídáním front
 
 
+def _stav_po_behu(limit: Limit, calls: int) -> None:
+    """Krátké volání jen kvůli stavu limitu: rate_limit_event hlásí stav na začátku volání, bez
+    spotřeby posledního volání běhu – ta by jinak chyběla v podílu front i v týdenním podílu shrnutí."""
+    if not calls or limit.five is None or limit.blocked:
+        return
+    limit.kdo = None
+    try:
+        # týmž modelem jako poslední volání, ať se čte stejné okno limitu
+        call("Odpověz jen slovem OK.", "Odpovídej jedním slovem.", _POSLEDNI_MODEL or config.SUMMARY_MODEL)
+    except Exception as exc:  # noqa: BLE001 – jen informace, běh je hotový
+        log.info("Stav limitu po běhu se nepodařilo zjistit: %s", exc)
+
+
 def run(fronty: list[Fronta], limit: Limit) -> dict:
     """Střídá fronty od nejnovějších úloh, dokud nedojde práce, limit, strop volání nebo čas."""
     global LIMIT
     LIMIT = limit
     t0 = time.monotonic()
     calls = 0
-    spent = defaultdict(float)
+    spent = limit.podle_front
     reason = None
     try:
         while True:
@@ -260,9 +294,8 @@ def run(fronty: list[Fronta], limit: Limit) -> dict:
             newest = max(f.hlava()[:10] for f in akt)
             f = next((f for f in akt if getattr(f, "navazuje", lambda: False)()), None) or \
                 min((f for f in akt if f.hlava()[:10] == newest), key=lambda f: spent[f.nazev])
-            s0 = limit.spotreba
+            limit.kdo = f.nazev
             f.krok()
-            spent[f.nazev] = round(spent[f.nazev] + limit.spotreba - s0, 4)
             calls += 1
             if calls % 10 == 0:
                 for x in fronty:
@@ -270,6 +303,7 @@ def run(fronty: list[Fronta], limit: Limit) -> dict:
                 limit.save()
                 log.info("Shrnutí: %d volání, %s; limit %s", calls,
                          {x.nazev: dict(x.stats) for x in fronty}, limit.summary())
+        _stav_po_behu(limit, calls)
     except StopSummaries as exc:
         reason = str(exc)
         log.warning("Shrnování ukončeno: %s", exc)
