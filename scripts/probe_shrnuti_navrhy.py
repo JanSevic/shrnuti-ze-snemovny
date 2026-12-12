@@ -63,6 +63,13 @@ for j in q.jobs:
         print(f"   dávka PN k tisku {j['tisk']}: zvláštní část vybraná cíleně")
 
 lim = claude.Limit(config.STATE_DIR / "limit.json")
+# krátké úvodní volání jen kvůli stavu limitu před během (jinak je cena 1. volání neznámá)
+claude.LIMIT = lim
+try:
+    claude.call("Odpověz jen slovem OK.", "Odpovídej jedním slovem.", config.NAVRHY_MODEL)
+except Exception as e:  # noqa: BLE001 – jen informace
+    print("   úvodní volání selhalo:", e)
+print(f"\n== pětihodinový limit před během: {lim.five}, týdenní {lim.seven}", flush=True)
 orig = q.krok
 
 
