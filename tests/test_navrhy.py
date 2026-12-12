@@ -414,6 +414,25 @@ def test_davky_pn_k_obrimu_tisku_po_sobe_se_stejnym_zacatkem(tmp_path, monkeypat
     assert q._pn_entry(pns[0])["autori"] == ["Jan"]
 
 
+def test_davky_pn_k_obrimu_tisku_stejna_stala_cast(monkeypatch):
+    """Stálá část kontextu (systémový prompt) je u všech dávek k témuž tisku stejná, i když se
+    malá dávka vejde s celým tiskem a velká ne; volné místo malé dávky dostane výběr zvláštní části."""
+    t = _obri_s_castmi(6)
+    p = NS.tisk_parts(t)
+    monkeypatch.setattr(config, "NAVRHY_PN_DAVKA_SLOV", 0)
+    monkeypatch.setattr(config, "NAVRHY_PN_DAVKA_POCET", 1)
+    monkeypatch.setattr(config, "NAVRHY_MAX_SLOV", p["slov"] + 20)
+    pn = {"obd": 10, "ct": 64, "autor": "Jan", "shrnout": True}
+    pns = [pn | {"id": "10-pn1", "cislo": 1, "datum": "2026-02-01", "text": "V části šesté se mění."},
+           pn | {"id": "10-pn2", "cislo": 2, "datum": "2026-04-01", "text": "V části první se mění. " + "slovo " * 150}]
+    q = NS.NavrhyFronta({"tisky": [t | {"shrnout": False}], "pn": pns}, {})
+    velka, mala = sorted((j for j in q.jobs if j["kind"] == "pn"), key=lambda j: -len(j["items"][0]["text"]))
+    assert velka["vyber"] and mala["vyber"]  # o zkrácení se rozhoduje za celý tisk
+    assert velka["sys"] == mala["sys"] and "<duvodova_zprava_zvlastni_cast" not in velka["sys"]
+    assert NS.wc(mala["msg"]) > NS.wc(velka["msg"])
+    assert "Zdůvodnění 5." in mala["msg"] and "Zdůvodnění 0." in velka["msg"]
+
+
 def test_pn_autori_bez_duplicit():
     q = NS.NavrhyFronta({"tisky": [], "pn": []}, {})
     q.keys["10-pn1"] = "h"

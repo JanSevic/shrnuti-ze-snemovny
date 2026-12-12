@@ -369,10 +369,13 @@ def render(p: dict, limit: int | None = None, casti: set[str] | None = None) -> 
     return stala + vyber
 
 
-def render_parts(p: dict, limit: int | None = None, casti: set[str] | None = None) -> tuple[str, str]:
+def render_parts(p: dict, limit: int | None = None, casti: set[str] | None = None,
+                 zv_navic: int = 0) -> tuple[str, str]:
     """(stálá část, cíleně vybraná zvláštní část – jen s `casti`, jinak "") textu návrhu. Celý text; s limitem (kontext PN u obřích tisků) se krátí nejdřív zvláštní část,
     pak dokumentace, paragrafové znění až nakonec. S `casti` (části, které PN v dávce mění) se ze
-    zvláštní části berou přednostně oddíly k nim, jinak se zvláštní část zkracuje od konce."""
+    zvláštní části berou přednostně oddíly k nim, jinak se zvláštní část zkracuje od konce.
+    `zv_navic`: slova navíc jen pro zvláštní část (stálá část se krátí podle `limit`, aby byla
+    u všech dávek PN k témuž tisku stejná, a menší dávka dostane volné místo do výběru)."""
     par, zv, pod = p["par"], p["zv"], p["pod"]
     if limit is not None and p["slov"] > limit:
         left = limit - p["w"]["ob"]
@@ -385,8 +388,9 @@ def render_parts(p: dict, limit: int | None = None, casti: set[str] | None = Non
             left -= _wl(ls)
             pod2.append((nazev, ls))
         pod = pod2
+        left = max(0, left) + zv_navic
         if p["w"]["zv"] > left:
-            zv = zv_vyber(mapa_casti(p)[0], casti, max(0, left)) if casti is not None else _zkrat(zv, max(0, left))
+            zv = zv_vyber(mapa_casti(p)[0], casti, left) if casti is not None else _zkrat(zv, left)
     body = _tag("paragrafove_zneni", par) + _tag("duvodova_zprava_obecna_cast", p["ob"])
     zv_tag = _tag("duvodova_zprava_zvlastni_cast", zv) if zv else ""
     if casti is None:
@@ -590,10 +594,13 @@ class NavrhyFronta:
     def _tisk_context(self, key, pn_texty: list[str] | None = None) -> str:
         return "".join(self._tisk_context_parts(key, pn_texty))
 
-    def _tisk_context_parts(self, key, pn_texty: list[str] | None = None) -> tuple[str, str]:
+    def _tisk_context_parts(self, key, pn_texty: list[str] | None = None,
+                            rezerva: int = 0) -> tuple[str, str]:
         """Kontext dávky PN: (celý tisk a usnesení výborů, cíleně vybraná zvláštní část). U obřího
         tisku, který se nevejde, se ze zvláštní části DZ vybírají oddíly k částem, na které PN
-        z `pn_texty` odkazují; ty jsou zvlášť (druhý prvek), jinak je druhý prvek prázdný."""
+        z `pn_texty` odkazují; ty jsou zvlášť (druhý prvek), jinak je druhý prvek prázdný.
+        `rezerva` = místo pro největší dávku PN k tisku: stálá část se krátí podle ní, aby byla
+        u všech dávek stejná (cache promptu), a co dávka nevyužije, dostane výběr zvláštní části."""
         t = self.tisky.get(key)
         if not t:
             return f'<tisk tisk="{key[1]}/{key[0]}">\n(text tisku není k dispozici)\n</tisk>\n', ""
@@ -602,7 +609,9 @@ class NavrhyFronta:
             attrs = {"tisk": f"{t['ct']}/{t['obd']}", "nazev": t["nazev"], "uplny_nazev": t["uplny_nazev"]}
             return f"<tisk {_attrs(attrs)}>\n(text tisku není k dispozici)\n</tisk>\n", ""
         usn = usneseni_context(t.get("usneseni") or [])
-        limit = self._kontext_limit(usn, sum(wc(x) for x in pn_texty or []))
+        davka = sum(wc(x) for x in pn_texty or [])
+        limit = self._kontext_limit(usn, max(davka, rezerva))
+        zv_navic = self._kontext_limit(usn, davka) - limit
         casti = None
         if pn_texty is not None and p["slov"] > limit:
             sekce, clanky = mapa_casti(p)
@@ -610,7 +619,7 @@ class NavrhyFronta:
             casti = set().union(*(casti_v_textu(x, vsechny, clanky) for x in pn_texty))
             log.info("Tisk %s: PN v dávce odkazují na části %s", p["attrs"]["tisk"], sorted(casti) or "–")
         attrs = {k: v for k, v in p["attrs"].items() if k != "id"}
-        stala, vyber = render_parts(p, limit, casti)
+        stala, vyber = render_parts(p, limit, casti, zv_navic if casti is not None else 0)
         return f"<tisk {_attrs(attrs)}>\n{stala}</tisk>\n" + usn, vyber
 
     def _zakon_jobs(self, t: dict) -> list[dict]:
@@ -688,25 +697,27 @@ class NavrhyFronta:
                                      "block": block, "h": h, "words": wc(block), "text": text})
         for key, items in by_tisk.items():
             items.sort(key=lambda x: (x["datum"], int(x["cislo"])), reverse=True)
-            cur: list[dict] = []
+            davky: list[list[dict]] = [[]]
             for it in items:
-                if cur and (sum(x["words"] for x in cur) + it["words"] > config.NAVRHY_PN_DAVKA_SLOV
-                            or len(cur) >= config.NAVRHY_PN_DAVKA_POCET):
-                    jobs.append(self._pn_job(key, ctx_cache[key], cur))
-                    cur = []
-                cur.append(it)
-            if cur:
-                jobs.append(self._pn_job(key, ctx_cache[key], cur))
+                if davky[-1] and (sum(x["words"] for x in davky[-1]) + it["words"] > config.NAVRHY_PN_DAVKA_SLOV
+                                  or len(davky[-1]) >= config.NAVRHY_PN_DAVKA_POCET):
+                    davky.append([])
+                davky[-1].append(it)
+            rezerva = max(sum(wc(x["text"]) for x in d) for d in davky)
+            jobs += [self._pn_job(key, ctx_cache[key], d, rezerva) for d in davky]
         return jobs
 
-    def _pn_job(self, key, ctx: str, items: list[dict]) -> dict:
+    def _pn_job(self, key, ctx: str, items: list[dict], rezerva: int = 0) -> dict:
         # ctx (celý tisk, u obřích zkrácený od konce) slouží i pro hash PN, aby shrnutí nezáviselo na
         # tom, s jakými dalšími PN je v dávce; obří tisk dostane kontext vybraný podle PN v dávce
         # stálý kontext tisku jde do systémového promptu (ten se mezi dávkami bere z cache promptu),
         # do zprávy jen PN a u obřího tisku cíleně vybraná zvláštní část
-        vyber = self._zkracuje_se(key, sum(wc(x["text"]) for x in items))
+        # o zkrácení se rozhoduje za celý tisk (podle největší dávky), aby stálá část v systémovém
+        # promptu byla u všech dávek k témuž tisku stejná
+        rezerva = max(rezerva, sum(wc(x["text"]) for x in items))
+        vyber = self._zkracuje_se(key, rezerva)
         if vyber:
-            sys_ctx, msg_ctx = self._tisk_context_parts(key, [x["text"] for x in items])
+            sys_ctx, msg_ctx = self._tisk_context_parts(key, [x["text"] for x in items], rezerva)
             ctx = sys_ctx + msg_ctx
         else:
             sys_ctx, msg_ctx = ctx, ""
