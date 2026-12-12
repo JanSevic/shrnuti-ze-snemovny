@@ -420,7 +420,12 @@ web běží, noční běh funguje. Aktuální stav:
   připíše frontě předchozího volání (`Limit.podle_front`, z toho `run` bere 50 : 50) a po běhu
   `_stav_po_behu` udělá krátké volání („OK“, týmž modelem jako poslední volání), aby se
   započetla i cena posledního volání (pětihodinový i týdenní podíl). Hash PN beze změny
-  (počítá se z kontextu bez výběru). Zatím neověřeno během. (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
+  (počítá se z kontextu bez výběru). **Ověřeno 12. 12. (běh 49035414933, 64/10):** limit před
+  během 23 %, po běhu 28 % včetně posledního volání. SD 2620 (mění celou část o daních z příjmů,
+  výběr zvláštní části ~73 tis. slov – oprávněně) zapsal 666 tis. tokenů a stál 5 %; SD 2346
+  (výběr ~12 tis. slov) přečetl 383 tis. z cache, zapsal 45 tis. a stál < 1 %. Celkem ~5 %
+  místo ~13 %, bez oprav; shrnutí obou PN obsahově stejná jako dřív (souvisí / nesouvisí).
+  Fronta `navrhy` má `limit_5h` 0,05 = celá spotřeba (dřív se cena posledního volání ztrácela). (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
