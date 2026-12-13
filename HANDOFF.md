@@ -275,8 +275,15 @@ web běží, noční běh funguje. Aktuální stav:
   < 2 500 slov 3, < 8 000 6, < 20 000 8, jinak 10 – kalibrace na 6 tiscích, technický návrh);
   **odrážka nejvýš 35 slov**; **přílepek přesně podle Ústavního soudu** (Pl. ÚS 41/23):
   PN, který nemá úzký vztah k předmětu ani k účelu původního návrhu – rozhoduje téma, ne
-  měněný zákon. Plné texty nálezů z usoud.cz zatím nepřečteny (přístup z cloudu blokován
-  kontrolou oprávnění), definice je ze shrnutí (zakonyprolidi.cz, mezisoudy.cz).
+  měněný zákon. **Plný text nálezu ověřen 13. 12. 2026** (autor: „ověřit plný text“; usoud.cz,
+  PDF nálezu vč. disentu a „Otázky a odpovědi“ ÚS): body 106–115 – přílepek = PN bez úzkého
+  vztahu ani k předmětu (obsahu), ani k účelu původního návrhu (stačí jedno z toho, b. 113);
+  rozhoduje obsah, ne měněný zákon (b. 109, 113–114: doručování v s. ř. s. vs. o. s. ř. je v
+  pořádku; b. 115: i změna téhož kodexu může být přílepkem); účel konkrétně, ne abstraktně
+  („ochrana základních práv“ nestačí, b. 112); technická ustanovení obsahově srovnatelná s
+  původním návrhem souvisejí (b. 110). Druhé kritérium – PN nepodpořený širokým konsenzem
+  (ústavní většina vč. ne malé části opozice, b. 117–118) – se z textu posoudit nedá; web proto
+  píše „Možný přílepek“ s poznámkou, že nejde o rozhodnutí o ústavnosti. PROMPT_PN kritériu odpovídá.
   Otevřené: celý návrh + Opus zvýší spotřebu na volání (velké vládní návrhy ~3× vstup) –
   dělení nočního limitu 50/50 podle počtu volání nestačí, protože noční běh projevů už bere
   ~96 % pětihodinového limitu.
