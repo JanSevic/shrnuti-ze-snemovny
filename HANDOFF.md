@@ -498,6 +498,11 @@ web běží, noční běh funguje. Aktuální stav:
   „Aktualizace vzhledu“ bere web jen z běhů na main), pak snímky webu autorovi ke schválení.
   Návrhy jdou na web **hned po sloučení** a shrnutí se doplňují postupně („Shrnutí zatím není
   hotové…“). Smazání `SUMMARY_MAX_CALLS` a staré větve udělá autor, nasazení to neblokuje.
+  **Zkouška 13. 12. (běh 49153208231, bez shrnutí a nasazení):** vše prošlo; data 70 min
+  (návrhy 60 min: staženo 5 794 souborů, odloženo 1 760 – psp.cz večer rychlé), web 4 min.
+  Tisky s textem 734 z 735, PN 1 997 z 3 954 (zbytek příště). 9. obd.: 197 souborů starého
+  Wordu `.doc` bez textu, 10. obd.: 0. Web 437,6 MB z 950 MB (pagefind 251 MB, data 186 MB).
+  Snímky (`scripts/nahledy.py` přes diag.yml, běh 49161314850): bez chyb JavaScriptu.
   (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
