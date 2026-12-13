@@ -139,15 +139,10 @@ jobs:
           name: data
 
       - name: Stažení uložených shrnutí
-        run: |
-          mkdir -p state
-          if gh release view state >/dev/null 2>&1; then
-            for f in summaries.jsonl.gz navrhy-summaries.jsonl.gz limit.json; do
-              gh release download state -p "$f" -D state --clobber || echo "$f zatím není"
-            done
-          else
-            echo "Release 'state' zatím neexistuje – první běh."
-          fi
+        id: stazeni
+        # chyba stažení ukončí úlohu (a nic se nenahraje) – jinak by se shrnutí začala od nuly
+        # a prázdné úložiště by přepsalo to v Release
+        run: scripts/stav-release.sh stahni summaries.jsonl.gz navrhy-summaries.jsonl.gz limit.json
 
       - name: Shrnutí projevů a návrhů
         env:
@@ -155,14 +150,10 @@ jobs:
         run: python -m pipeline summarize
 
       - name: Uložení shrnutí do GitHub Release
-        if: always()
-        run: |
-          files=$(ls state/summaries.jsonl.gz state/navrhy-summaries.jsonl.gz state/limit.json 2>/dev/null || true)
-          [ -n "$files" ] || exit 0
-          gh release view state >/dev/null 2>&1 || \
-            gh release create state --title "Stav zpracování (neměnit ručně)" \
-              --notes "Automaticky udržované soubory s hotovými shrnutími projevů a návrhů a čerpáním limitu." --prerelease
-          gh release upload state $files --clobber
+        # i když shrnování spadne (hotová shrnutí se neztratí), ale jen po úspěšném stažení;
+        # skript nenahraje poškozený soubor ani úložiště s méně záznamy, než se stáhlo
+        if: always() && steps.stazeni.outcome == 'success'
+        run: scripts/stav-release.sh nahraj summaries.jsonl.gz navrhy-summaries.jsonl.gz limit.json
 
       - name: Předání stavu shrnování
         if: always()
@@ -202,11 +193,8 @@ jobs:
           name: data
 
       - name: Stažení uložených shrnutí
-        run: |
-          mkdir -p state
-          for f in summaries.jsonl.gz navrhy-summaries.jsonl.gz; do
-            gh release download state -p "$f" -D state --clobber 2>/dev/null || echo "$f: zatím žádná shrnutí."
-          done
+        # při chybě raději nenasadit (zůstane včerejší web) než nasadit web bez shrnutí
+        run: scripts/stav-release.sh stahni summaries.jsonl.gz navrhy-summaries.jsonl.gz
 
       - name: Zápis shrnutí pro web
         run: python -m pipeline write-sums

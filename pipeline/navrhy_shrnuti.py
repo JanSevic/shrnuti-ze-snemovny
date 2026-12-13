@@ -556,19 +556,29 @@ def _strip_bad_quotes(bullets: list[str], source: str) -> list[str]:
     return strip_bad_quotes(bullets, source)
 
 
-def _find(data: dict, key: str):
-    """Hodnota pro id; model občas klíč přepíše („SD 461/10“), proto i volnější shoda."""
-    if key in data:
-        return data[key]
-    return next((v for k, v in data.items() if re.search(rf"(?<!\d){re.escape(key)}(?!\d)", str(k))), None)
+def _find(data: dict, key: str, pouzite: set | None = None):
+    """Hodnota pro id; model občas klíč přepíše („SD 461/10“, „t386“), proto i volnější shoda – ale
+    jen celé označení (jinak by PN 10 dostal shrnutí PN 461 z klíče „SD 461/10“). Klíč odpovědi
+    v `pouzite` se už přiřadil jiné položce a znovu se nepoužije."""
+    pouzite = set() if pouzite is None else pouzite
+    vzor = re.compile(rf"(?i)(SD|t|tisk|PN)?\s*{re.escape(key)}(\s*/\s*\d+)?")
+    k = key if key in data and key not in pouzite else next(
+        (k for k in data if k not in pouzite and vzor.fullmatch(str(k).strip())), None)
+    if k is None:
+        return None
+    pouzite.add(k)
+    return data[k]
 
 
 class NavrhyFronta:
     nazev = "navrhy"
 
-    def __init__(self, work: dict, store: dict):
+    def __init__(self, work: dict, store: dict, jen_cteni: bool = False):
         self.work = work
         self.store = store
+        # náhradní prázdná fronta (příprava selhala): nikdy neukládat, jinak by prázdné úložiště
+        # přepsalo všechna hotová shrnutí (nález kontroly 13. 12. 2026)
+        self.jen_cteni = jen_cteni
         self.stats = defaultdict(int)
         self.today = date.today().isoformat()
         self.tisky = {(t["obd"], t["ct"]): t for t in work.get("tisky", [])}
@@ -751,7 +761,9 @@ class NavrhyFronta:
         return j["datum"] if j else None
 
     def uloz(self) -> None:
-        if self.stats.get("nova") or STORE.exists():
+        # jen když přibylo shrnutí (i dílčí); úložiště se nikdy nezmenšuje, takže zápis bez nových
+        # záznamů nic nepřidá – a nesmí přepsat soubor, který se třeba nepodařilo načíst
+        if not self.jen_cteni and (self.stats.get("nova") or self.stats.get("dilci")):
             save_store(self.store)
 
     def krok(self) -> None:
@@ -768,6 +780,9 @@ class NavrhyFronta:
         except claude.StopSummaries:
             self.todo.append(job)
             raise
+        except Exception:  # noqa: BLE001 – jedna úloha (zaseknuté CLI, nečekaná odpověď) nesmí shodit běh
+            log.exception("Návrhy: úloha %s selhala", job.get("id") or job.get("tisk"))
+            self.stats["selhala"] += 1
 
     def _seskup(self, key) -> None:
         """Další dávky PN k témuž tisku hned po sobě, dokud je jeho kontext (systémový prompt) v cache
@@ -795,18 +810,20 @@ class NavrhyFronta:
             return
         try:
             data = claude.parse_json(text)
-            bullets = _find(data, job["id"].split("-")[-1]) if isinstance(data, dict) else None
+            bullets = _find(data, job["id"].split("-")[-1].lstrip("t")) if isinstance(data, dict) else None
             if bullets is None and isinstance(data, dict) and len(data) == 1:
                 bullets = next(iter(data.values()))
             if isinstance(bullets, str):
                 bullets = [bullets]
-            bullets = [re.sub(r"^\s*[-•*]\s*", "", str(b)).strip() for b in bullets or [] if str(b).strip()]
+            if not isinstance(bullets, list):
+                raise ValueError("odrážky nejsou seznam")
+            bullets = [re.sub(r"^\s*[-•*]\s*", "", str(b)).strip() for b in bullets if str(b).strip()]
             if not bullets:
                 raise ValueError("chybí odrážky")
         except (ValueError, TypeError) as exc:
             log.warning("Návrh %s: neplatná odpověď (%s)", job["id"], exc)
             if not job.get("fix"):
-                self.todo.append(job | {"fix": ["odpověď nebyla platný JSON objekt podle zadání"]})
+                self.todo.append(job | {"fix": ["odpověď nebyla platný JSON objekt podle zadání"], "navazuje": True})
             else:
                 self.stats["selhala"] += 1
             return
@@ -821,7 +838,7 @@ class NavrhyFronta:
             problems.append("tyto citace nebyly doslovné: " + "; ".join(f"„{q}“" for q in bad))
         if problems and not job.get("fix"):
             log.info("Návrh %s: opakuji (%s)", job["id"], "; ".join(problems))
-            self.todo.append(job | {"fix": problems})
+            self.todo.append(job | {"fix": problems, "navazuje": True})  # hned, dokud je návrh v cache promptu
             self.stats["opakovani"] += 1
             return
         if problems:
@@ -847,7 +864,7 @@ class NavrhyFronta:
         except (RuntimeError, ValueError, TypeError) as exc:
             log.warning("Návrh %s, díl %s: %s", job["id"], job["poradi"], exc)
             if not job.get("fix"):
-                self.todo.append(job | {"fix": "odpověď nebyla platný JSON objekt podle zadání"})
+                self.todo.append(job | {"fix": "odpověď nebyla platný JSON objekt podle zadání", "navazuje": True})
                 self.stats["opakovani"] += 1
             else:
                 self.stats["selhala"] += 1
@@ -880,14 +897,15 @@ class NavrhyFronta:
             items = job["items"]
             if len(items) > 1:
                 mid = len(items) // 2
-                self.todo += [job | {"items": items[mid:]}, job | {"items": items[:mid]}]
+                self.todo += [job | {"items": items[mid:], "navazuje": True}, job | {"items": items[:mid], "navazuje": True}]
             else:
                 self.stats["selhala"] += 1
             return
         retry = []
         source_ctx = job["ctx"]
+        pouzite: set = set()
         for it in job["items"]:
-            v = _find(data, it["cislo"])
+            v = _find(data, it["cislo"], pouzite)
             if not isinstance(v, dict):
                 if it.get("fix") or it.get("_missing") or len(job["items"]) == 1:
                     self.stats["selhala"] += 1
@@ -898,6 +916,8 @@ class NavrhyFronta:
             bullets = v.get("shrnuti") or []
             if isinstance(bullets, str):
                 bullets = [bullets]
+            if not isinstance(bullets, list):
+                bullets = []  # nečekaný typ (číslo, objekt) – jako chybějící shrnutí, opraví se opakováním
             bullets = [re.sub(r"^\s*[-•*]\s*", "", str(b)).strip() for b in bullets if str(b).strip()]
             souv = str(v.get("souvislost") or "").strip().lower()
             problems = []
@@ -931,7 +951,7 @@ class NavrhyFronta:
             }
             self.stats["nova"] += 1
         if retry:
-            self.todo.append(job | {"items": retry})
+            self.todo.append(job | {"items": retry, "navazuje": True})
 
     # --- výstup pro web
 

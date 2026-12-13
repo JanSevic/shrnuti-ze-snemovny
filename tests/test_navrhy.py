@@ -524,3 +524,186 @@ def test_volitelna_otevrena_data_pri_vypadku(tmp_path, monkeypatch):
         assert False, "povinný soubor má chybu ohlásit"
     except RuntimeError:
         pass
+
+
+def _maly_zakon(ct=5):
+    return {"id": f"10-t{ct}", "obd": 10, "ct": ct, "vladni": False, "zakon": True, "nazev": "Malý", "uplny_nazev": "",
+            "predlozeno": "2026-01-01", "navrhovatel": "", "predkladatele": [], "shrnout": True, "osoby": [],
+            "soubor": "t000500.docx", "text": "Čl. I\nZměna.\nDůvodová zpráva\nObecná část\nDůvod."}
+
+
+def test_nahradni_fronta_neprepise_uloziste(tmp_path, monkeypatch):
+    """Náhradní prázdná fronta (příprava návrhů selhala) ani fronta bez nových shrnutí úložiště
+    nepřepíše – dřív se prázdné úložiště zapsalo a nahrálo do Release (nález kontroly 13. 12. 2026)."""
+    store = tmp_path / "s.jsonl.gz"
+    monkeypatch.setattr(NS, "STORE", store)
+    NS.save_store({"a": {"h": "a", "b": ["x"]}, "b": {"h": "b", "b": ["y"]}})
+    nahradni = NS.NavrhyFronta({"tisky": [], "pn": []}, {}, jen_cteni=True)
+    nahradni.stats["nova"] = 1  # ani kdyby něco hlásila
+    nahradni.uloz()
+    assert len(NS.load_store()) == 2
+    NS.NavrhyFronta({"tisky": [], "pn": []}, {}).uloz()  # bez nových shrnutí
+    assert len(NS.load_store()) == 2
+    # dílčí shrnutí obřího návrhu se ukládají i bez celkových (dřív se při prvním běhu zahodila)
+    store.unlink()
+    q = NS.NavrhyFronta({"tisky": [], "pn": []}, {"d": {"h": "d", "k": "dil", "b": ["z"]}})
+    q.stats["dilci"] = 1
+    q.uloz()
+    assert list(NS.load_store()) == ["d"]
+
+
+def test_summarize_pri_chybe_navrhu_neprepise_uloziste(tmp_path, monkeypatch):
+    """Celá cesta: chyba při přípravě návrhů → shrnují se jen projevy a úložiště návrhů zůstane."""
+    from pipeline import summarize
+
+    monkeypatch.setattr(config, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(NS, "STORE", tmp_path / "navrhy-summaries.jsonl.gz")
+    monkeypatch.setattr(summarize, "STORE", tmp_path / "summaries.jsonl.gz")
+    NS.save_store({"a": {"h": "a", "b": ["x"]}})
+
+    def chyba():
+        raise EOFError("useknutý soubor")
+
+    monkeypatch.setattr(NS.NavrhyFronta, "load", staticmethod(chyba))
+    monkeypatch.setattr(claude, "run", lambda fronty, limit: ([f.uloz() for f in fronty], {"volani": 0})[1])
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "x")
+    try:
+        summarize.run(tmp_path / "dist", run_llm=True)
+    except Exception:  # noqa: BLE001 – projevy bez dat smějí selhat, jde jen o úložiště návrhů
+        pass
+    assert len(NS.load_store()) == 1
+
+
+def test_chyba_ulohy_nezastavi_frontu(tmp_path, monkeypatch):
+    """Jiná chyba než StopSummaries (zaseknuté CLI, nečekaný typ v odpovědi) se započte jako
+    selhání úlohy a fronta pokračuje."""
+    monkeypatch.setattr(NS, "STORE", tmp_path / "s.jsonl.gz")
+    q = NS.NavrhyFronta({"tisky": [_maly_zakon(5), _maly_zakon(6) | {"predlozeno": "2026-02-01"}], "pn": []}, {})
+    volani = []
+
+    def fake_call(prompt, system, model, effort=None):
+        volani.append(1)
+        if len(volani) == 1:
+            raise OSError("něco nečekaného")
+        return json.dumps({"t5": ["Mění."] * 3})
+
+    monkeypatch.setattr(claude, "call", fake_call)
+    q.krok()
+    assert q.stats["selhala"] == 1
+    q.krok()
+    assert q.stats["nova"] == 1
+
+
+def test_timeout_cli_je_chyba_ulohy(monkeypatch, tmp_path):
+    import subprocess
+
+    monkeypatch.setattr(claude.shutil, "which", lambda x: "/bin/claude")
+
+    def zasek(*a, **kw):
+        raise subprocess.TimeoutExpired("claude", 1800)
+
+    monkeypatch.setattr(claude.subprocess, "run", zasek)
+    try:
+        claude.call("x", "y", "opus")
+    except RuntimeError as exc:
+        assert "30 minut" in str(exc)
+    else:
+        raise AssertionError("čekal jsem RuntimeError")
+
+
+def test_pn_nespravny_typ_shrnuti_neshodi_frontu(tmp_path, monkeypatch):
+    monkeypatch.setattr(NS, "STORE", tmp_path / "s.jsonl.gz")
+    t = _maly_zakon() | {"shrnout": False}
+    pn = {"id": "10-sd7", "obd": 10, "cislo": 7, "ct": 5, "osoba": 1, "autor": "A B", "datum": "2026-02-01",
+          "text": "Pozměňovací návrh.", "shrnout": True}
+    odp = [{"7": {"shrnuti": 5, "souvislost": "souvisí"}}, {"7": {"shrnuti": ["Mění."], "souvislost": "souvisí"}}]
+    monkeypatch.setattr(claude, "call", lambda *a, **kw: json.dumps(odp.pop(0)))
+    q = NS.NavrhyFronta({"tisky": [t], "pn": [pn]}, {})
+    q.krok()
+    assert q.stats["opakovani"] == 1 and q.todo and q.todo[-1]["navazuje"]
+    q.krok()
+    assert q.stats["nova"] == 1
+
+
+def test_find_prisna_shoda():
+    assert NS._find({"SD 461/10": "a"}, "10") is None  # dřív PN 10 dostal shrnutí PN 461
+    assert NS._find({"SD 461/10": "a"}, "461") == "a"
+    assert NS._find({"t386": "a"}, "386") == "a" and NS._find({"386/10": "a"}, "386") == "a"
+    assert NS._find({"1461": "a"}, "461") is None
+    pouzite = set()
+    data = {"SD 461": "a"}
+    assert NS._find(data, "461", pouzite) == "a" and NS._find(data, "461", pouzite) is None
+
+
+def test_opravne_volani_zakona_ma_prednost(tmp_path, monkeypatch):
+    """Oprava shrnutí návrhu zákona jde hned po původním volání (text je v cache promptu), i když
+    by remízu 50 : 50 jinak vyhrály projevy (autor 13. 12. 2026)."""
+    monkeypatch.setattr(NS, "STORE", tmp_path / "s.jsonl.gz")
+    monkeypatch.setattr(config, "SUMMARY_MAX_CALLS", 100)
+    lim = claude.Limit(tmp_path / "l.json")
+    lim.observe({"unifiedWindows": {"five_hour": {"utilization": 0.1, "resetsAt": 1000}}})
+    odp = [["a"] * 9, ["Mění."] * 3]
+
+    def fake_call(*a, **kw):  # návrh stojí víc limitu než projev
+        lim.observe({"unifiedWindows": {"five_hour": {"utilization": lim.five + 0.05, "resetsAt": 1000}}})
+        return json.dumps({"t5": odp.pop(0)})
+
+    monkeypatch.setattr(claude, "call", fake_call)
+    order = []
+    q = NS.NavrhyFronta({"tisky": [_maly_zakon()], "pn": []}, {})
+    orig = q.krok
+    q.krok = lambda: (order.append("navrhy"), orig())[1]
+    p = FakeQueue("projevy", ["2026-01-01"] * 3)
+    p.lim = lim
+    pk = p.krok
+    p.krok = lambda: (order.append("projevy"), pk())[1]
+    claude.run([p, q], lim)
+    # projev (0,01) → návrh (0 < 0,01, stojí 0,05) → oprava návrhu hned, přestože projevy mají méně
+    assert order[:3] == ["projevy", "navrhy", "navrhy"] and q.stats["nova"] == 1
+
+
+def test_pad_cli_s_rate_limit_event_neni_limit(tmp_path, monkeypatch):
+    """CLI spadne bez události result: řádek rate_limit_event ve výstupu není důvod ukončit běh."""
+    import subprocess
+
+    monkeypatch.setattr(claude.shutil, "which", lambda x: "/bin/claude")
+    monkeypatch.setattr(claude, "_TOOLS_ARGS", ["--tools", ""])
+    out = json.dumps({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {}}}) + "\n"
+    monkeypatch.setattr(claude.subprocess, "run",
+                        lambda *a, **kw: subprocess.CompletedProcess(a, 1, stdout=out, stderr="Segmentation fault"))
+    try:
+        claude.call("x", "y", "opus")
+    except claude.StopSummaries:
+        raise AssertionError("pád CLI nemá ukončit běh")
+    except RuntimeError as exc:
+        assert "Segmentation" in str(exc)
+
+
+def test_limit_jen_pro_model_ukonci_jen_jeho_frontu(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "SUMMARY_MAX_CALLS", 100)
+
+    class Opus(FakeQueue):
+        def krok(self):
+            raise claude.StopSummaries("Claude odmítl požadavek: Opus usage limit reached", jen_model=True)
+
+    a = FakeQueue("projevy", ["2026-01-01", "2026-01-02"])
+    b = Opus("navrhy", ["2026-03-01"])
+    info = claude.run([a, b], claude.Limit(tmp_path / "l.json"))
+    assert a.done == ["2026-01-02", "2026-01-01"] and "Opus" in info["fronty"]["navrhy"]["ukonceno"]
+    # obecný limit (bez modelu) ukončí všechno
+    monkeypatch.setattr(claude.shutil, "which", lambda x: "/bin/claude")
+    monkeypatch.setattr(claude, "_TOOLS_ARGS", ["--tools", ""])
+    import subprocess
+
+    res = json.dumps({"type": "result", "is_error": True, "result": "Claude AI usage limit reached|1700000000"})
+    monkeypatch.setattr(claude.subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess(a, 1, stdout=res, stderr=""))
+    try:
+        claude.call("x", "y", "opus")
+    except claude.StopSummaries as exc:
+        assert not exc.jen_model
+    res = json.dumps({"type": "result", "is_error": True, "result": "You've reached your Opus limit"})
+    monkeypatch.setattr(claude.subprocess, "run", lambda *a, **kw: subprocess.CompletedProcess(a, 1, stdout=res, stderr=""))
+    try:
+        claude.call("x", "y", "opus")
+    except claude.StopSummaries as exc:
+        assert exc.jen_model

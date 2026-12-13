@@ -43,7 +43,13 @@ WEEK = 7 * 86400
 
 
 class StopSummaries(Exception):
-    """Vyčerpaný limit předplatného nebo neopravitelná chyba – ukončit běh."""
+    """Vyčerpaný limit předplatného nebo neopravitelná chyba – ukončit běh.
+    `jen_model`: chyba se týká jen modelu tohoto volání (model není dostupný, limit jen pro ten
+    model) – skončí jen fronta, která ho používá, ostatní pokračují."""
+
+    def __init__(self, msg: str, jen_model: bool = False):
+        super().__init__(msg)
+        self.jen_model = jen_model
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +199,11 @@ def call(prompt: str, system: str, model: str, effort: str | None = None) -> str
     for extra in variants:
         with tempfile.TemporaryDirectory() as cwd:  # prázdný adresář – žádný CLAUDE.md, jen systémový prompt
             Path(cwd, "system.txt").write_text(system, encoding="utf-8")
-            proc = subprocess.run(base + extra, input=prompt, capture_output=True, text=True, timeout=1800, cwd=cwd)
+            try:
+                proc = subprocess.run(base + extra, input=prompt, capture_output=True, text=True, timeout=1800, cwd=cwd)
+            except subprocess.TimeoutExpired as exc:
+                # zaseknuté volání = chyba této úlohy, ne důvod ukončit celý běh
+                raise RuntimeError("Claude neodpověděl do 30 minut") from exc
         out, err = proc.stdout, proc.stderr.strip()
         if proc.returncode != 0 and re.search(r"unknown option|unknown argument|error: option", err, re.I):
             last_err = err
@@ -210,7 +220,11 @@ def call(prompt: str, system: str, model: str, effort: str | None = None) -> str
             elif ev.get("type") == "result":
                 payload = ev
         if payload is None:
-            payload = {"is_error": True, "result": (out.strip()[-500:] or err)}
+            # bez události result (pád CLI): zpráva jen ze stderr a z řádků, které nejsou události
+            # stream-json – ty obsahují i rate_limit_event a slovo „rate limit“ by mylně ukončilo běh
+            ostatni = "\n".join(l for l in out.splitlines() if l.strip() and not l.lstrip().startswith("{"))
+            payload = {"is_error": True, "result": (err or ostatni.strip()[-500:]
+                                                    or f"Claude CLI skončilo bez výsledku (kód {proc.returncode})")}
         result = str(payload.get("result") or "")
         for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
             USAGE[k] += int((payload.get("usage") or {}).get(k) or 0)
@@ -218,10 +232,14 @@ def call(prompt: str, system: str, model: str, effort: str | None = None) -> str
             msg = result or err
             # 401/403 = token, 404 = model není dostupný, 429 = limit – další volání nemají smysl
             if payload.get("api_error_status") in (401, 403, 404, 429) or re.search(
-                r"usage limit|limit reached|rate.?limit|quota|overloaded|credit balance|authenticat|log ?in|invalid.*(token|api key)|oauth",
+                r"usage limit|limit reached|reached your .{0,40}limit|rate.?limit|quota|overloaded|credit balance|authenticat|log ?in|invalid.*(token|api key)|oauth",
                 msg, re.I,
             ):
-                raise StopSummaries(f"Claude odmítl požadavek: {msg[:300]}")
+                # model není dostupný (404) nebo limit jmenuje model (zvláštní limit pro Opus apod.)
+                jen_model = payload.get("api_error_status") == 404 or bool(
+                    re.search(r"\b(opus|sonnet|haiku|model)\b", msg, re.I)
+                    and not re.search(r"authenticat|log ?in|token|api key|oauth|credit", msg, re.I))
+                raise StopSummaries(f"Claude odmítl požadavek: {msg[:300]}", jen_model)
             raise RuntimeError(f"Claude vrátil chybu: {msg[:300]}")
         return result
     raise StopSummaries(f"Nepodařilo se spustit Claude CLI: {last_err[:300]}")
@@ -277,6 +295,7 @@ def run(fronty: list[Fronta], limit: Limit) -> dict:
     calls = 0
     spent = limit.podle_front
     reason = None
+    vse = list(fronty)  # i fronty ukončené kvůli chybě jen jejich modelu (uloží se taky)
     try:
         while True:
             akt = [f for f in fronty if f.hlava() is not None]
@@ -295,10 +314,18 @@ def run(fronty: list[Fronta], limit: Limit) -> dict:
             f = next((f for f in akt if getattr(f, "navazuje", lambda: False)()), None) or \
                 min((f for f in akt if f.hlava()[:10] == newest), key=lambda f: spent[f.nazev])
             limit.kdo = f.nazev
-            f.krok()
+            try:
+                f.krok()
+            except StopSummaries as exc:
+                if not exc.jen_model:
+                    raise
+                # chyba jen modelu této fronty: skončí jen ona, ostatní fronty pokračují
+                log.warning("Fronta %s ukončena: %s", f.nazev, exc)
+                f.stats["ukonceno"] = str(exc)[:200]
+                fronty = [x for x in fronty if x is not f]
             calls += 1
             if calls % 10 == 0:
-                for x in fronty:
+                for x in vse:
                     x.uloz()
                 limit.save()
                 log.info("Shrnutí: %d volání, %s; limit %s", calls,
@@ -308,14 +335,14 @@ def run(fronty: list[Fronta], limit: Limit) -> dict:
         reason = str(exc)
         log.warning("Shrnování ukončeno: %s", exc)
     finally:
-        for x in fronty:
+        for x in vse:
             x.uloz()
         limit.save()
         LIMIT = None
     return {
         "volani": calls,
         "duvod_konce": reason,
-        "fronty": {x.nazev: dict(x.stats) | {"limit_5h": round(spent[x.nazev], 3)} for x in fronty},
+        "fronty": {x.nazev: dict(x.stats) | {"limit_5h": round(spent[x.nazev], 3)} for x in vse},
         "limit": limit.summary(),
         "tokeny": dict(USAGE),
     }
