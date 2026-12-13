@@ -449,7 +449,11 @@ web běží, noční běh funguje. Aktuální stav:
   nestojí). (b) Tolerance kontroly (autor: „překročení o 1 počtu bodů nebo o 5 slov“, upřesněno:
   do 40 slov tolerovat, nad 40 opravit; počet o jednu víc i méně): `ODRAZKA_TOLERANCE_SLOV` = 5,
   `ODRAZEK_TOLERANCE` = 1 (u PN 1–5); v pokynech pro Claude zůstává 35 slov a přesný počet.
-  Zatím neověřeno během. (c) Autor se pozastavil nad „nesouvisí“ u PN k tisku 216/10 (rejstřík
+  **Ověřeno 13. 12. (běh 49114358449, 386/383/381):** 3 volání bez oprav, limit 47 → 53 %
+  (386 3 %, 383 2 %, 381 1 %; dřív i s opravami 7 %); tolerance zabrala u 383 (4 odrážky po
+  37 slovech) a 381 (1 × 36) – dřív by šly na opravu; nejdelší odrážka 37 slov, počty přesné.
+  Čtení textu z cache při opravě zákona se tím neověřilo (žádná oprava nebyla), mechanismus je
+  stejný jako u PN a pokrývá ho test. (c) Autor se pozastavil nad „nesouvisí“ u PN k tisku 216/10 (rejstřík
   trestů): tisk 216 (`scripts/probe_tisk_obsah.py 10 216`) je poslanecká novela jen trestního
   zákoníku (3 900 slov) zavádějící jediný trestný čin – tajné podání návykové látky (spiking);
   PN SD 2391/2392/2450/2613 mění zákon o rejstříku trestů (výpisy pro práci s dětmi, evidence,
