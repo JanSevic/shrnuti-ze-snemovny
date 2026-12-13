@@ -434,7 +434,20 @@ web běží, noční běh funguje. Aktuální stav:
   zkontrolováno, rozumné). **14 ze 43 volání bylo opravných** (11× odrážka přes 35 slov,
   3× nedoslovná citace, 1× 5 odrážek u PN); oprava návrhu zákona posílá celý text znovu, takže
   stojí stejně jako první volání (t386 2 + 2 %, t383 1 + 1 %). SD 2662 a 2664 (Turek, téměř
-  shodný text) mají shodné shrnutí. Report: shrnutí všech výsledků (mimo repozitář). (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
+  shodný text) mají shodné shrnutí. Report: shrnutí všech výsledků (mimo repozitář).
+  **Úpravy 13. 12. (autor):** (a) text návrhu zákona (i celkové shrnutí obřího návrhu z dílů)
+  je v systémovém promptu za pokyny (`ZAKON_DATA_UVOD`), zpráva obsahuje jen `ZAKON_ZPRAVA`
+  a případnou opravu → opravné volání čte text z cache; hash beze změny tvaru, ale
+  `NAVRHY_PROMPT_VERSION` = n4 (změna znění PROMPT_ZAKON; v ostrém úložišti nic není, nic
+  nestojí). (b) Tolerance kontroly (autor: „překročení o 1 počtu bodů nebo o 5 slov“, upřesněno:
+  do 40 slov tolerovat, nad 40 opravit; počet o jednu víc i méně): `ODRAZKA_TOLERANCE_SLOV` = 5,
+  `ODRAZEK_TOLERANCE` = 1 (u PN 1–5); v pokynech pro Claude zůstává 35 slov a přesný počet.
+  Zatím neověřeno během. (c) Autor se pozastavil nad „nesouvisí“ u PN k tisku 216/10 (rejstřík
+  trestů): tisk 216 (`scripts/probe_tisk_obsah.py 10 216`) je poslanecká novela jen trestního
+  zákoníku (3 900 slov) zavádějící jediný trestný čin – tajné podání návykové látky (spiking);
+  PN SD 2391/2392/2450/2613 mění zákon o rejstříku trestů (výpisy pro práci s dětmi, evidence,
+  tábory) – podle kritéria v PROMPT_PN (Pl. ÚS 41/23: úzký vztah k předmětu nebo účelu)
+  výsledek odpovídá; čeká na vyjádření autora, zda kritérium měnit. (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
