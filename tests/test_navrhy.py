@@ -767,3 +767,20 @@ def test_hash_jen_z_textu():
     # dva PN se stejným textem se shrnou jednou
     q = NS.NavrhyFronta({"tisky": [t], "pn": [pn, pn | {"id": "10-sd8", "cislo": 8}]}, {})
     assert q.keys["10-sd7"] == q.keys["10-sd8"] and sum(len(j["items"]) for j in q.jobs if j["kind"] == "pn") == 1
+
+
+def test_pocet_souboru_bez_textu(tmp_path, monkeypatch):
+    """Noční výpis: kolik převedených souborů nemá text, podle druhu; hlavičky HTTP se nepočítají."""
+    from pipeline import navrhy
+
+    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+    d = navrhy.cache_dir(10) / "soubory"
+    d.mkdir(parents=True)
+    (d / "1-a.docx.json").write_text(json.dumps({"text": "Zákon", "druh": "docx"}), "utf-8")
+    (d / "1-a.docx.meta.json").write_text(json.dumps({"etag": "x"}), "utf-8")
+    (d / "2-b.doc.json").write_text(json.dumps({"text": None, "druh": "doc"}), "utf-8")
+    (d / "3-c.pdf.json").write_text(json.dumps({"text": None, "druh": "pdf"}), "utf-8")
+    (d / "4-d.pdf.json").write_text(json.dumps({"text": None}), "utf-8")  # převedeno dřív, bez druhu
+    celkem, bez = navrhy.soubory_bez_textu(10)
+    assert celkem == 4
+    assert dict(bez) == {"doc": 1, "pdf": 1, "nezjištěno": 1}

@@ -25,7 +25,7 @@ import json
 import logging
 import re
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -341,10 +341,27 @@ def file_info(st: Stahovani, obd: int, f: tuple[str, str] | None) -> dict | None
     raw = p.read_bytes()
     text = dokumenty.text_of(raw)
     info = {"v": EXTRACT_VERSION, "text": "\n".join(dokumenty.lines(text)) if text else None,
-            "meta": dokumenty.metadata(raw)}
+            "meta": dokumenty.metadata(raw), "druh": dokumenty.kind(raw)}
     side.write_text(json.dumps(info, ensure_ascii=False), "utf-8")
     p.unlink()  # originál už není potřeba – text a metadata jsou uložené vedle
     return info | {"nazev": name, "url": url}
+
+
+def soubory_bez_textu(obd: int) -> tuple[int, Counter]:
+    """Kolik souborů období je převedeno a u kolika se nepodařilo získat text – podle druhu
+    (docx, pdf, doc = starý Word, ? = neznámý formát; „nezjištěno“ u souborů převedených před 13. 12. 2026)."""
+    celkem, bez = 0, Counter()
+    for side in (cache_dir(obd) / "soubory").glob("*.json"):
+        if side.name.endswith(".meta.json"):  # hlavičky HTTP z fetch.py, ne výsledek převodu
+            continue
+        try:
+            info = json.loads(side.read_text("utf-8"))
+        except (OSError, ValueError):
+            continue
+        celkem += 1
+        if not info.get("text"):
+            bez[info.get("druh", "nezjištěno")] += 1
+    return celkem, bez
 
 
 # svazky dokumentace ke státnímu rozpočtu, které se posílají spolu s důvodovou zprávou (autor 10. 12. 2026):
@@ -664,4 +681,8 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
         len(work_rows["tisky"]), n_text_t, len(work_rows["pn"]), n_text_p, len(per_person), s,
         " – rozpočet vyčerpán, zbytek příště" if st.over() else "",
     )
+    for obd in sorted(periods):
+        celkem, bez = soubory_bez_textu(obd)
+        log.info("Návrhy %d. období: převedeno souborů %d, bez textu %d%s", obd, celkem, sum(bez.values()),
+                 f" ({', '.join(f'{k} {v}' for k, v in sorted(bez.items()))})" if bez else "")
     return {obd: len(lst) for obd, lst in zakony.items()}
