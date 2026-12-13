@@ -731,3 +731,39 @@ def test_stranka_bez_souboru_se_po_tydnu_stahne_znovu(tmp_path, monkeypatch):
     assert navrhy.stranka_se_souborem(st, "u", dest, najdi)[1] is None and len(stazeno) == 1  # mladší než týden
     monkeypatch.setattr(fetch, "fetched_days_ago", lambda p: 8)
     assert navrhy.stranka_se_souborem(st, "u", dest, najdi)[1] == "t000502.docx" and len(stazeno) == 2
+
+
+def test_limit_bez_stavu_tydne_zastavi_a_okno_z_minula(tmp_path):
+    """Když CLI po prvním volání nehlásí týdenní limit, běh skončí; před prvním voláním se
+    týdenní podíl počítá s koncem okna z limit.json (autor 13. 12. 2026)."""
+    lim = claude.Limit(tmp_path / "l.json")
+    assert lim.stop_reason() is None
+    lim.zacatek_volani()
+    lim.observe({})  # žádný stav
+    assert "nehlásí" in lim.stop_reason()
+    reset, now = 1_000_000_000, 1_000_000_000 - 6.5 * DAY
+    (tmp_path / "l2.json").write_text(json.dumps({"okno": reset, "automat": 0.2}))
+    lim2 = claude.Limit(tmp_path / "l2.json", now=lambda: now)
+    assert "týdenní podíl" in lim2.stop_reason()  # ještě před prvním voláním
+    lim3 = claude.Limit(tmp_path / "l2.json", now=lambda: reset + 1)  # okno už skončilo
+    assert lim3.cap() is None and lim3.stop_reason() is None
+
+
+def test_hash_jen_z_textu():
+    """Změna názvu, předkladatelů (ministr) nebo autora PN nevede k novému shrnutí; změna textu ano."""
+    t = _maly_zakon() | {"shrnout": True}
+    pn = {"id": "10-sd7", "obd": 10, "cislo": 7, "ct": 5, "osoba": 1, "autor": "A B", "datum": "2026-02-01",
+          "text": "Pozměňovací návrh.", "shrnout": True}
+
+    def klice(t, pn):
+        q = NS.NavrhyFronta({"tisky": [t], "pn": [pn]}, {})
+        return q.keys["10-t5"], q.keys["10-sd7"]
+
+    zaklad = klice(t, pn)
+    assert klice(t | {"nazev": "Jiný", "predkladatele": ["Nový Ministr"], "vladni": True}, pn | {"autor": "C D"}) == zaklad
+    jiny_text = klice(t | {"text": t["text"].replace("Změna.", "Jiná změna.")}, pn)
+    assert jiny_text[0] != zaklad[0] and jiny_text[1] != zaklad[1]  # PN má tisk v kontextu
+    assert klice(t, pn | {"text": "Jiný návrh."})[1] != zaklad[1]
+    # dva PN se stejným textem se shrnou jednou
+    q = NS.NavrhyFronta({"tisky": [t], "pn": [pn, pn | {"id": "10-sd8", "cislo": 8}]}, {})
+    assert q.keys["10-sd7"] == q.keys["10-sd8"] and sum(len(j["items"]) for j in q.jobs if j["kind"] == "pn") == 1

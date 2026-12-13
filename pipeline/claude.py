@@ -79,10 +79,12 @@ class Limit:
         self._predchozi: str | None = None  # fronta předchozího volání
         self._komu: str | None = None  # komu patří přírůstek hlášený v tomto volání
         self._volani = False  # zacatek_volani() se používá (jinak přírůstek patří frontě `kdo`)
+        self.pocet_volani = 0  # volání Claude v tomto běhu (kvůli kontrole, že CLI hlásí stav limitu)
 
     def zacatek_volani(self) -> None:
         """Volá se před každým voláním Claude: přírůstek hlášený v něm patří předchozímu volání."""
         self._volani = True
+        self.pocet_volani += 1
         self._komu, self._predchozi = self._predchozi, self.kdo
 
     @property
@@ -129,17 +131,29 @@ class Limit:
         self._last7 = u7
         self.seven = u7
 
+    def _konec_okna(self) -> float | None:
+        """Konec týdenního okna: z rate_limit_event, před prvním voláním běhu z limit.json (jinak by
+        první volání proběhlo, i když je týdenní podíl už vyčerpaný – autor 13. 12. 2026)."""
+        if self.reset7 is not None:
+            return self.reset7
+        okno = self.state.get("okno")
+        return float(okno) if okno is not None and float(okno) > self.now() else None
+
     def cap(self) -> float | None:
         """Povolený podíl shrnutí v týdenním okně pro tuto noc; None = čerpat až do limitu."""
-        if self.reset7 is None:
+        reset = self._konec_okna()
+        if reset is None:
             return None
-        left_h = (self.reset7 - self.now()) / 3600
+        left_h = (reset - self.now()) / 3600
         if left_h <= config.SUMMARY_AGGRESSIVE_HOURS:
             return None
         elapsed_days = max(0.0, 7 - left_h / 24)
         return config.SUMMARY_WEEK_SHARE * min(1.0, (elapsed_days + 1) / 7)
 
     def stop_reason(self) -> str | None:
+        if self.pocet_volani and self.seven is None:
+            # CLI (instaluje se nejnovější) nehlásí stav limitu – bez něj nejde hlídat týdenní podíl
+            return "Claude CLI nehlásí stav týdenního limitu (rate_limit_event) – ukončeno pro jistotu"
         if self.blocked:
             return f"limit předplatného odmítl další volání ({self.blocked})"
         if self.five is not None and self.five >= config.SUMMARY_FIVE_HOUR_MAX:
@@ -159,7 +173,7 @@ class Limit:
             "tyden_na_zacatku_behu": self.run_start7,
             "tyden_shrnuti": self.automat,
             "tyden_strop_shrnuti": None if c is None else round(c, 3),
-            "konec_okna": self.reset7,
+            "konec_okna": self._konec_okna(),
         }
 
     def save(self) -> None:

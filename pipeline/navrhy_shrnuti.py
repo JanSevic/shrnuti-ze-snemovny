@@ -483,7 +483,14 @@ def pn_text(text: str) -> tuple[str, list[str]]:
     return "\n".join(_zkrat(ls, PN_MAX_SLOV)), zakony
 
 
+_HLAVICKA_RE = re.compile(r"<(tisk|navrh|pn)\b[^>\n]*>")
+
+
 def _hash(*parts: str) -> str:
+    """Otisk pro úložiště shrnutí – jen z textů (návrh, usnesení výborů, PN): údaje v záhlaví
+    (název, předkladatelé, ministr, autor PN) se vynechají, aby jejich změna nevedla k novému
+    shrnutí zákona i všech PN k němu (autor 13. 12. 2026)."""
+    parts = tuple(_HLAVICKA_RE.sub(r"<\1>", x) for x in parts)
     return hashlib.sha1("\n".join((config.NAVRHY_PROMPT_VERSION,) + parts).encode("utf-8")).hexdigest()[:16]
 
 
@@ -694,6 +701,7 @@ class NavrhyFronta:
                 jobs += self._zakon_jobs(t)
         by_tisk = defaultdict(list)
         ctx_cache = {}
+        zarazene: set[str] = set()
         for p in self.pns:
             if not p.get("shrnout") or not p.get("text"):
                 continue
@@ -712,7 +720,8 @@ class NavrhyFronta:
             # shrne znovu, aby shrnutí odpovídalo skutečnému stavu projednávání (autor 10. 12. 2026)
             h = _hash("pn", ctx_cache[key], block)
             self.keys[p["id"]] = h
-            if h not in self.store:
+            if h not in self.store and h not in zarazene:  # stejný text dvou PN (SD 2662/2664) jen jednou
+                zarazene.add(h)
                 by_tisk[key].append({"id": p["id"], "cislo": str(p["cislo"]), "datum": p.get("datum") or "0000-00-00",
                                      "block": block, "h": h, "words": wc(block), "text": text})
         for key, items in by_tisk.items():

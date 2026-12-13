@@ -468,7 +468,23 @@ web běží, noční běh funguje. Aktuální stav:
   u návrhu zákona `osoba` = všichni předkladatelé na webu). Odkaz z výsledku: návrh zákona →
   `#/<obd>/zakony?t=<ct>` (jen ten tisk, odkaz zpět na všechny), PN → `#/<obd>/o/<osoba>/navrhy/sd<č>`
   (karta zvýrazněná a odscrollovaná). Velikost indexu na skutečných datech zatím neověřena
-  (web 311 MB z 1 GB; odhad +desítky MB). (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
+  (web 311 MB z 1 GB; odhad +desítky MB).
+  **Kontrola větve 13. 12. (agent, opravy schválil autor):** (a) náhradní fronta návrhů (příprava
+  selhala) je jen pro čtení a úložiště se zapisuje jen při nových (i dílčích) shrnutích – dřív by
+  prázdné úložiště přepsalo Release; (b) jiná chyba než StopSummaries (CLI zaseknuté 30 min =
+  RuntimeError, nečekaný typ v odpovědi) = selhání jedné úlohy; (c) `scripts/stav-release.sh`:
+  chyba stažení z Release ukončí úlohu, nenahraje se poškozený ani zmenšený soubor (i úloha site:
+  raději nenasadit než web bez shrnutí – můj návrh); (d) pád CLI bez `result` se nevydává za limit
+  (zpráva ze stderr), chyba jmenující model (Opus limit, 404) ukončí jen jeho frontu (rozpoznání
+  odhadem); (e) `_find` jen celé označení, jedna odpověď jedné položce; (f) opravná a dělená volání
+  mají přednost (`navazuje`, autor); (g) `diag.yml` vstupy přes env; (h) stránky dílčích tisků
+  a PN bez souboru se po 7 dnech stáhnou znovu (`stranka_se_souborem`); (i) **týdenní limit:**
+  když CLI po prvním volání nehlásí `seven_day`, běh skončí; před prvním voláním se strop počítá
+  s koncem okna z `limit.json`; (j) **hash shrnutí návrhů jen z textů** (`_hash` vynechá atributy
+  `<tisk|navrh|pn ...>`: název, předkladatelé/ministr, autor PN) – změna předkladatele nevede
+  k novému shrnutí; PN se stejným textem se shrnou jednou. Ověření bodů 4 (soubory bez textu),
+  9 a 10 (předkladatelé Rakušana) na skutečných datech: `scripts/probe_overeni.py`.
+  (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném
