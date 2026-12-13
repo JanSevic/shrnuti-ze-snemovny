@@ -41,6 +41,7 @@ log = logging.getLogger(__name__)
 PSP = config.PSP_BASE
 WORK_FILE = "navrhy.json.gz"
 EXTRACT_VERSION = 1  # zvýšit při změně převodu souborů na text → soubory se stáhnou a převedou znovu
+DOC_VERSION = 1  # převod starého Wordu (.doc); soubory .doc bez textu z dřívějška se stáhnou a převedou znovu
 
 COLS = {
     "tisky": [
@@ -331,17 +332,25 @@ def file_info(st: Stahovani, obd: int, f: tuple[str, str] | None) -> dict | None
     idd = re.search(r"idd=(\d+)", url)
     dest = cache_dir(obd) / "soubory" / f"{idd.group(1) if idd else 'x'}-{safe}"
     side = dest.with_name(dest.name + ".json")
+    stare = None
     if side.exists():
         info = json.loads(side.read_text("utf-8"))
-        if info.get("v") == EXTRACT_VERSION:
+        znovu_doc = info.get("druh") == "doc" and not info.get("text") and info.get("doc_v") != DOC_VERSION
+        if info.get("v") == EXTRACT_VERSION and not znovu_doc:
             return info | {"nazev": name, "url": url}
+        if info.get("v") == EXTRACT_VERSION:
+            stare = info  # .doc bez textu: zkusit převést znovu, do té doby platí uložené údaje
     p = st.get(url, dest)
     if not p or not p.exists():
+        if stare:
+            return stare | {"nazev": name, "url": url}
         return {"nazev": name, "url": url, "text": None, "meta": [], "chybi": True}
     raw = p.read_bytes()
     text = dokumenty.text_of(raw)
     info = {"v": EXTRACT_VERSION, "text": "\n".join(dokumenty.lines(text)) if text else None,
             "meta": dokumenty.metadata(raw), "druh": dokumenty.kind(raw)}
+    if info["druh"] == "doc":
+        info["doc_v"] = DOC_VERSION
     side.write_text(json.dumps(info, ensure_ascii=False), "utf-8")
     p.unlink()  # originál už není potřeba – text a metadata jsou uložené vedle
     return info | {"nazev": name, "url": url}

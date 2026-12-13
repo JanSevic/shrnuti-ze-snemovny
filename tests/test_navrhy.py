@@ -784,3 +784,80 @@ def test_pocet_souboru_bez_textu(tmp_path, monkeypatch):
     celkem, bez = navrhy.soubory_bez_textu(10)
     assert celkem == 4
     assert dict(bez) == {"doc": 1, "pdf": 1, "nezjištěno": 1}
+
+
+DOC_DIR = Path(__file__).parent / "fixtures" / "doc"
+
+
+def test_text_stareho_wordu():
+    """Starý Word (.doc, Word 97–2003, vyrobeno v LibreOffice): čeština, tabulka, pole (odkaz)."""
+    raw = (DOC_DIR / "pn-word97.doc").read_bytes()
+    assert dokumenty.kind(raw) == "doc"
+    radky = dokumenty.lines(dokumenty.text_of(raw))
+    assert radky[0] == "Pozměňovací návrh poslankyně Žofie Šťastné"
+    assert "„rejstříku trestů“" in radky[1]
+    assert radky[2] == "Sloupec A Příliš žluťoučký kůň"  # řádek tabulky
+    assert radky[3].startswith("Odůvodnění:")
+    # pole HYPERLINK: zůstane jen zobrazený text, bez kódu pole a adresy
+    assert dokumenty.lines(dokumenty.text_of((DOC_DIR / "odkaz-word97.doc").read_bytes())) == [
+        "Plain ASCII text only, see the web page here."]
+
+
+def test_text_stareho_wordu_komprimovany_kus(tmp_path):
+    """Kus textu uložený po jednom bajtu (cp1252) – Word to dělá u textu bez znaků mimo cp1252."""
+    import shutil
+    import struct
+
+    import olefile
+
+    f = tmp_path / "k.doc"
+    shutil.copy(DOC_DIR / "odkaz-word97.doc", f)
+    ole = olefile.OleFileIO(str(f), write_mode=True)
+    wd = bytearray(ole.openstream("WordDocument").read())
+    tname = "1Table" if struct.unpack_from("<H", wd, 0x0A)[0] & 0x0200 else "0Table"
+    tb = bytearray(ole.openstream(tname).read())
+    fc_clx, lcb = struct.unpack_from("<II", wd, 0x01A2)
+    assert tb[fc_clx] == 0x02  # bez Prc
+    n = (lcb - 5 - 4) // 12
+    poz = fc_clx + 5 + (n + 1) * 4 + 2  # fc prvního kusu
+    fc = struct.unpack_from("<I", tb, poz)[0]
+    cps = struct.unpack_from(f"<{n + 1}i", tb, fc_clx + 5)
+    text = wd[fc:fc + 2 * (cps[1] - cps[0])].decode("utf-16-le")
+    wd[fc:fc + 2 * len(text)] = text.encode("cp1252").ljust(2 * len(text), b"\0")
+    struct.pack_into("<I", tb, poz, (fc * 2) | 0x40000000)
+    ole.write_stream("WordDocument", bytes(wd))
+    ole.write_stream(tname, bytes(tb))
+    ole.close()
+    assert dokumenty.lines(dokumenty.text_of(f.read_bytes())) == ["Plain ASCII text only, see the web page here."]
+
+
+def test_doc_bez_textu_se_prevede_znovu(tmp_path, monkeypatch):
+    """Soubory .doc převedené dřív bez textu se jednou stáhnou a převedou znovu (autor 13. 12. 2026);
+    dokud to rozpočet nedovolí, platí uložené údaje."""
+    from pipeline import fetch
+
+    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+    d = navrhy.cache_dir(9) / "soubory"
+    d.mkdir(parents=True)
+    side = d / "123-pn.doc.json"
+    side.write_text(json.dumps({"v": navrhy.EXTRACT_VERSION, "text": None, "meta": [["Autor", "X"]],
+                                "druh": "doc"}), "utf-8")
+    raw = (DOC_DIR / "pn-word97.doc").read_bytes()
+    stazeno = []
+
+    def fake_fetch(url, dest, **kw):
+        stazeno.append(url)
+        dest.write_bytes(raw)
+        return dest, True
+
+    monkeypatch.setattr(fetch, "fetch", fake_fetch)
+    f = ("https://www.psp.cz/sqw/text/orig2.sqw?idd=123", "pn.doc")
+    # rozpočet vyčerpaný → uložené údaje
+    st = navrhy.Stahovani(0)
+    assert navrhy.file_info(st, 9, f)["meta"] == [["Autor", "X"]] and not stazeno
+    st = navrhy.Stahovani(1)
+    info = navrhy.file_info(st, 9, f)
+    assert len(stazeno) == 1 and info["text"].startswith("Pozměňovací návrh poslankyně")
+    assert json.loads(side.read_text("utf-8"))["doc_v"] == navrhy.DOC_VERSION
+    navrhy.file_info(st, 9, f)
+    assert len(stazeno) == 1  # podruhé už z uloženého výsledku

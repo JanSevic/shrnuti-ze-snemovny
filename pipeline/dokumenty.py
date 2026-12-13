@@ -53,14 +53,78 @@ def pdf_text(raw: bytes) -> str:
     return "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(raw)).pages)
 
 
+_DOC_ZNAKY = str.maketrans({"\r": "\n", "\x0b": "\n", "\x0c": "\n", "\x07": "\t", "\x1e": "-",
+                           "\x1f": "", "\x01": "", "\x08": "", "\x02": "", "\x05": ""})
+
+
+def _doc_pole(text: str) -> str:
+    """Pole Wordu (\\x13 kód \\x14 výsledek \\x15): ponechá jen zobrazený výsledek, kód pole vynechá."""
+    out, zasobnik = [], []  # zásobník: True = jsme v kódu pole (před \x14)
+    for ch in text:
+        if ch == "\x13":
+            zasobnik.append(True)
+        elif ch == "\x14" and zasobnik:
+            zasobnik[-1] = False
+        elif ch == "\x15" and zasobnik:
+            zasobnik.pop()
+        elif not any(zasobnik):
+            out.append(ch)
+    return "".join(out)
+
+
+def doc_text(raw: bytes) -> str | None:
+    """Text starého Wordu (.doc, Word 97–2003) z tabulky kusů textu (piece table) – bez dalších programů.
+    Bere hlavní text a poznámky pod čarou; zašifrované soubory a Word 6/95 vrací None."""
+    import struct
+
+    import olefile
+
+    ole = olefile.OleFileIO(io.BytesIO(raw))
+    wd = ole.openstream("WordDocument").read()
+    ident, nfib, _, _, _, flags = struct.unpack_from("<HHHHHH", wd, 0)
+    if ident != 0xA5EC or nfib < 0x00C1 or flags & 0x0100:  # není Word 97+, nebo zašifrovaný
+        return None
+    tabulka = "1Table" if flags & 0x0200 else "0Table"
+    if not ole.exists(tabulka):
+        return None
+    tb = ole.openstream(tabulka).read()
+    ccp_text, ccp_ftn = struct.unpack_from("<ii", wd, 0x004C)
+    fc_clx, lcb_clx = struct.unpack_from("<II", wd, 0x01A2)
+    clx = tb[fc_clx:fc_clx + lcb_clx]
+    i = 0
+    while i < len(clx) and clx[i] == 0x01:  # Prc – formátování, přeskočit
+        i += 3 + struct.unpack_from("<H", clx, i + 1)[0]
+    if i >= len(clx) or clx[i] != 0x02:
+        return None
+    lcb = struct.unpack_from("<I", clx, i + 1)[0]
+    plc = clx[i + 5:i + 5 + lcb]
+    n = (lcb - 4) // 12
+    cps = struct.unpack_from(f"<{n + 1}i", plc, 0)
+    casti = []
+    for k in range(n):
+        fc = struct.unpack_from("<I", plc, (n + 1) * 4 + 8 * k + 2)[0]
+        pocet = cps[k + 1] - cps[k]
+        if fc & 0x40000000:  # komprimovaný kus: 1 bajt na znak (cp1252)
+            od = (fc & 0x3FFFFFFF) // 2
+            casti.append(wd[od:od + pocet].decode("cp1252", "replace"))
+        else:  # UTF-16
+            casti.append(wd[fc:fc + 2 * pocet].decode("utf-16-le", "replace"))
+    vse = "".join(casti)
+    text = vse[:ccp_text] + ("\n" + vse[ccp_text:ccp_text + ccp_ftn] if ccp_ftn > 0 else "")
+    text = _doc_pole(text).replace("\x07\x07", "\x07\r").translate(_DOC_ZNAKY)  # konec buňky + konec řádku
+    return text if text.strip() else None
+
+
 def text_of(raw: bytes) -> str | None:
-    """Text dokumentu, nebo None (neznámý formát, starý DOC bez převodu, poškozený soubor)."""
+    """Text dokumentu, nebo None (neznámý formát, nečitelný nebo poškozený soubor, sken bez textu)."""
     k = kind(raw)
     try:
         if k == "docx":
             return docx_text(raw)
         if k == "pdf":
             return pdf_text(raw)
+        if k == "doc":
+            return doc_text(raw)
     except Exception as exc:  # poškozený soubor – nezastavit celé zpracování
         log.warning("Text souboru nelze přečíst (%s): %s", k, exc)
     return None
