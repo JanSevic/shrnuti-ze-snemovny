@@ -492,6 +492,12 @@ web běží, noční běh funguje. Aktuální stav:
   (`predkladatel` prázdný, jediný předkladatel), 25 je vládní návrh (navrhovatel „ministr vnitra“, nejspíš předložen ještě
   vládou P. Fialy), který psp.cz v `tisky.sqw?nz=` (jen poslanecké) neuvádí; ministrům se vládní
   návrhy zobrazují podle rozhodnutí autora – rozdíl je tedy v pořádku.
+  **Před nasazením (autor 13. 12.):** noční výpis hlásí počet souborů bez textu podle druhu
+  (`soubory_bez_textu`; podporu `.doc`/OCR řešit až podle čísel). Pomalost psp.cz se neřeší.
+  Zkouška celého nočního běhu z větve bez shrnutí a bez nasazení (vstup `nasadit` v `nightly.yml`;
+  „Aktualizace vzhledu“ bere web jen z běhů na main), pak snímky webu autorovi ke schválení.
+  Návrhy jdou na web **hned po sloučení** a shrnutí se doplňují postupně („Shrnutí zatím není
+  hotové…“). Smazání `SUMMARY_MAX_CALLS` a staré větve udělá autor, nasazení to neblokuje.
   (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
