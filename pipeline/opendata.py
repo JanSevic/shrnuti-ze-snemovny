@@ -54,7 +54,12 @@ def download_opendata(name: str, required: bool = True, refresh: bool = True) ->
     if cached.exists() and (not refresh or fetch.over_budget()):
         log.info("%s: z cache", name)
         return cached
-    path, changed = fetch.fetch(f"{config.OPENDATA_BASE}/{name}", cached)
+    try:
+        path, changed = fetch.fetch(f"{config.OPENDATA_BASE}/{name}", cached)
+    except RuntimeError:  # psp.cz neodpovídá a v cache nic není
+        if required:
+            raise
+        path, changed = None, False
     if path is None:
         if required:
             raise RuntimeError(f"Soubor otevřených dat {name} není k dispozici")

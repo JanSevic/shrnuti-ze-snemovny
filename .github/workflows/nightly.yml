@@ -2,7 +2,7 @@ name: Noční zpracování a nasazení
 
 # Tři úlohy, každá s vlastním časovým limitem:
 #   data      stažení a zpracování dat z psp.cz (s časovým rozpočtem stahování)
-#   summaries shrnutí projevů přes Claude (vlastní strop volání a času)
+#   summaries shrnutí projevů a návrhů přes Claude (hlídá limit předplatného, strop volání a času)
 #   site      fulltextový index a nasazení webu – proběhne vždy, když jsou data,
 #             i když shrnování selže nebo se přeskočí
 
@@ -21,6 +21,10 @@ on:
       max_calls:
         description: "Strop počtu volání Claude v tomto běhu"
         default: "50"
+      nasadit:
+        description: "Nasadit web na GitHub Pages (vypnout pro zkoušku z větve – hotový web zůstane jen jako artefakt „site“)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write # GitHub Release „state“ s uloženými shrnutími
@@ -113,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      SUMMARY_MAX_CALLS: ${{ inputs.max_calls || vars.SUMMARY_MAX_CALLS || '105' }}
+      SUMMARY_MAX_CALLS: ${{ inputs.max_calls || '1000' }}  # v noci řídí čerpání limit předplatného, tohle je jen pojistka
       SUMMARY_MAX_MINUTES: ${{ vars.SUMMARY_MAX_MINUTES || '180' }}
       SUMMARY_MODEL: ${{ vars.SUMMARY_MODEL || 'sonnet' }}
     steps:
@@ -139,27 +143,21 @@ jobs:
           name: data
 
       - name: Stažení uložených shrnutí
-        run: |
-          mkdir -p state
-          if gh release view state >/dev/null 2>&1; then
-            gh release download state -p summaries.jsonl.gz -D state --clobber || true
-          else
-            echo "Release 'state' zatím neexistuje – první běh."
-          fi
+        id: stazeni
+        # chyba stažení ukončí úlohu (a nic se nenahraje) – jinak by se shrnutí začala od nuly
+        # a prázdné úložiště by přepsalo to v Release
+        run: scripts/stav-release.sh stahni summaries.jsonl.gz navrhy-summaries.jsonl.gz limit.json
 
-      - name: Shrnutí projevů
+      - name: Shrnutí projevů a návrhů
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: python -m pipeline summarize
 
       - name: Uložení shrnutí do GitHub Release
-        if: always()
-        run: |
-          [ -f state/summaries.jsonl.gz ] || exit 0
-          gh release view state >/dev/null 2>&1 || \
-            gh release create state --title "Stav zpracování (neměnit ručně)" \
-              --notes "Automaticky udržovaný soubor s hotovými shrnutími projevů." --prerelease
-          gh release upload state state/summaries.jsonl.gz --clobber
+        # i když shrnování spadne (hotová shrnutí se neztratí), ale jen po úspěšném stažení;
+        # skript nenahraje poškozený soubor ani úložiště s méně záznamy, než se stáhlo
+        if: always() && steps.stazeni.outcome == 'success'
+        run: scripts/stav-release.sh nahraj summaries.jsonl.gz navrhy-summaries.jsonl.gz limit.json
 
       - name: Předání stavu shrnování
         if: always()
@@ -199,9 +197,8 @@ jobs:
           name: data
 
       - name: Stažení uložených shrnutí
-        run: |
-          mkdir -p state
-          gh release download state -p summaries.jsonl.gz -D state --clobber 2>/dev/null || echo "Zatím žádná shrnutí."
+        # při chybě raději nenasadit (zůstane včerejší web) než nasadit web bez shrnutí
+        run: scripts/stav-release.sh stahni summaries.jsonl.gz navrhy-summaries.jsonl.gz
 
       - name: Zápis shrnutí pro web
         run: python -m pipeline write-sums
@@ -227,12 +224,19 @@ jobs:
           retention-days: 30
           include-hidden-files: true
 
+      - name: Velikost webu a indexu
+        run: |
+          du -sh dist dist/pagefind dist/data
+          du -sh dist/data/* | sort -h | tail -5
+
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'schedule' || inputs.nasadit
         with:
           path: dist
 
   deploy:
     needs: site
+    if: github.event_name == 'schedule' || inputs.nasadit
     runs-on: ubuntu-latest
     environment:
       name: github-pages

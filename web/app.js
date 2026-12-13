@@ -84,7 +84,7 @@ function periodsPhrase(nums, id) {
 const voteLabel = (c) => META.vote_codes[c] || (c === "?" ? "neznámo" : c);
 
 function setTitle(t) {
-  document.title = t ? `${t} – Shrnutí ze Sněmovny` : "Shrnutí ze Sněmovny – hlasování a projevy";
+  document.title = t ? `${t} – Shrnutí ze Sněmovny` : "Shrnutí ze Sněmovny";
 }
 
 // ---------------------------------------------------------------- router
@@ -153,19 +153,30 @@ async function renderPeriod(num, tab, q) {
   const tabs = [
     ["poslanci", "Poslanci"],
     ["ostatni", "Ostatní řečníci"],
-    ["hledat", "Hledat v projevech"],
+    ...(info.n_zakony ? [["zakony", "Návrhy zákonů"]] : []),
+    ...(info.has_speeches || info.n_zakony ? [["hledat", "Hledat"]] : []),
   ];
   const head = `<h1>${info.num}. volební období</h1>
     <p class="meta">${info.od ? `${info.do ? "" : "od "}${fmtDate(info.od)}${info.do ? ` – ${fmtDate(info.do)}` : ""} · ` : ""}${fmtNum(
       info.n_deputies
-    )} poslanců · ${fmtNum(info.n_votes)} hlasování${info.has_speeches ? ` · ${fmtNum(info.n_speeches)} vystoupení` : ""}</p>
+    )} poslanců · ${fmtNum(info.n_votes)} hlasování${info.has_speeches ? ` · ${fmtNum(info.n_speeches)} vystoupení` : ""}${
+      info.n_zakony ? ` · ${fmtNum(info.n_zakony)} návrhů zákonů` : ""
+    }</p>
     <nav class="tabs">${tabs
       .map(([k, l]) => `<a href="#/${num}/${k}" class="${k === tab ? "on" : ""}">${l}</a>`)
       .join("")}</nav>`;
 
+  if (tab === "zakony") {
+    setTitle(`Návrhy zákonů – ${info.label}`);
+    app.innerHTML = head + `<div id="bills-page"></div>`;
+    await renderBills(app.querySelector("#bills-page"), num, q);
+    return;
+  }
   if (tab === "hledat") {
     app.innerHTML = head + `<div id="search"></div>`;
-    renderSearch(app.querySelector("#search"), { num, global: true, initial: q.get("q") || "" });
+    renderSearch(app.querySelector("#search"), {
+      num, global: true, initial: q.get("q") || "", projevy: !!info.has_speeches, navrhy: !!info.n_zakony,
+    });
     return;
   }
   const deputies = tab === "poslanci";
@@ -261,8 +272,10 @@ async function renderPerson(num, id, tab, key) {
   const tabs = [];
   if (d.poslanec) tabs.push(["hlasovani", "Hlasování"]);
   tabs.push(["projevy", "Projevy"], ["shrnuti", "Shrnutí"]);
+  if (d.navrhy && (d.navrhy.zakony || d.navrhy.pn)) tabs.push(["navrhy", "Návrhy"]);
   tabs.push(["statistiky", "Statistiky"]);
-  if (info.has_speeches) tabs.push(["hledat", "Hledat"]);
+  const maNavrhy = !!(d.navrhy && (d.navrhy.zakony || d.navrhy.pn));
+  if (info.has_speeches || maNavrhy) tabs.push(["hledat", "Hledat"]);
   if (!tab || !tabs.some(([k]) => k === tab)) tab = tabs[0][0];
 
   const club = d.kluby?.length ? d.kluby[d.kluby.length - 1] : null;
@@ -332,8 +345,9 @@ async function renderPerson(num, id, tab, key) {
   if (tab === "hlasovani") await renderVotes(el, num, d);
   else if (tab === "projevy") await renderSpeeches(el, num, d, key);
   else if (tab === "shrnuti") await renderSummaries(el, num, d);
+  else if (tab === "navrhy") await renderProposals(el, num, d, key);
   else if (tab === "statistiky") renderStats(el, d, info);
-  else if (tab === "hledat") renderSearch(el, { num, osoba: id, name: d.name, pohlavi: d.pohlavi });
+  else if (tab === "hledat") renderSearch(el, { num, osoba: id, projevy: !!info.has_speeches, navrhy: maNavrhy });
 }
 
 async function otherPeriods(num, id) {
@@ -601,6 +615,159 @@ async function renderSummaries(el, num, d) {
   draw();
 }
 
+// ---------------------------------------------------------------- návrhy
+
+const FLAG_NOTE =
+  "Údaje zapsal do souboru textový editor. Jsou vodítko, ne důkaz: soubor mohl vzniknout ze staršího dokumentu nebo na cizím počítači.";
+const PRILEPEK_NOTE =
+  "Automatické posouzení obsahu podle kritéria Ústavního soudu (nález Pl. ÚS 41/23: pozměňovací návrh, který nemá úzký vztah k předmětu ani k účelu projednávaného návrhu). Nejde o rozhodnutí o ústavnosti.";
+
+function fileMetaHTML(x) {
+  let html = "";
+  if (x.mimo?.length)
+    html += `<p class="flag"><strong>Údaje ze souboru ukazují mimo Sněmovnu:</strong> ${x.mimo
+      .map(([label, value, druh]) => `${esc(label)} „${esc(value)}“ (${esc(druh)})`)
+      .join("; ")}. <span class="meta">${FLAG_NOTE}</span></p>`;
+  if (x.meta?.length)
+    html += `<details class="filemeta"><summary>Údaje ze souboru${x.soubor ? ` ${esc(x.soubor)}` : ""}</summary>
+      <dl>${x.meta.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>
+      <p class="meta">${FLAG_NOTE}</p></details>`;
+  else if (x.soubor) html += `<p class="meta">Soubor ${esc(x.soubor)} neobsahuje žádné údaje o autorovi ani organizaci.</p>`;
+  return html;
+}
+
+function proposalSummaryHTML(s, hasText) {
+  if (s?.s === "ok") return `<ul>${s.b.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`;
+  if (s?.s === "notext" || !hasText)
+    return `<p class="state">Text návrhu se nepodařilo načíst, shrnutí proto chybí. Text najdete na psp.cz.</p>`;
+  return `<p class="state">Shrnutí zatím není hotové – vytváří se postupně při nočním zpracování.</p>`;
+}
+
+const personLink = (num, p) => (p.id ? `<a href="#/${num}/o/${p.id}">${esc(p.name)}</a>` : esc(p.name));
+
+// Návrh zákona se shrnutím; selfId = osoba, na jejíž stránce se zobrazuje (tu mezi předkladateli nevypisovat).
+function billHTML(num, z, s, selfId) {
+  const o = z.predkladatele.filter((p) => p.id == null || p.id !== selfId);
+  const who = z.vladni
+    ? `Vládní návrh${z.predkladatele.length ? ` · za vládu ${z.predkladatele.map((p) => personLink(num, p)).join(", ")}` : ""}`
+    : o.length
+      ? `${selfId ? "Spolu s" : "Předkladatelé"}: ${o.map((p) => personLink(num, p)).join(", ")}`
+      : !selfId && z.navrhovatel
+        ? `Navrhovatel: ${esc(z.navrhovatel)}`
+        : "";
+  return `<section class="group summary" id="n-${esc(z.id)}"><header><div class="label">${fmtDate(z.predlozeno)} · sněmovní tisk ${z.ct}${
+    z.vladni ? " · vládní návrh zákona" : ""
+  }</div><h3>${esc(z.nazev)}</h3></header>
+    ${z.uplny_nazev ? `<p class="meta">${esc(z.uplny_nazev)}</p>` : ""}
+    ${who ? `<p class="meta">${who}</p>` : ""}
+    ${proposalSummaryHTML(s, z.text)}
+    ${fileMetaHTML(z)}
+    <div class="links"><a href="${esc(z.url)}" target="_blank" rel="noopener"><strong>Průběh projednávání na psp.cz ↗</strong></a>${
+      z.soubor_url ? `<a href="${esc(z.soubor_url)}" target="_blank" rel="noopener">Text návrhu ↗</a>` : ""
+    }${z.dz_url ? `<a href="${esc(z.dz_url)}" target="_blank" rel="noopener">Důvodová zpráva ↗</a>` : ""}${(z.podklady || [])
+      .map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.nazev)} ↗</a>`)
+      .join("")}</div></section>`;
+}
+
+const SUMMARY_NOTE = "Shrnutí vytváří umělá inteligence z plného textu návrhu, citace v uvozovkách jsou doslovné.";
+
+// Přehled všech návrhů zákonů období (záložka „Návrhy zákonů“).
+async function renderBills(el, num, q) {
+  const [list, sums] = await Promise.all([getJSON(`data/${num}/zakony.json`), getJSON(`data/${num}/zsum.json`)]);
+  if (!list?.length) {
+    el.innerHTML = `<p class="note">Přehled návrhů zákonů pro toto období zatím není k dispozici.</p>`;
+    return;
+  }
+  const S = sums || {};
+  const jeden = q.get("t"); // odkaz z hledání: jen jeden tisk
+  if (jeden) {
+    const z = list.find((x) => String(x.ct) === jeden);
+    el.innerHTML = `<p class="meta count"><a href="#/${num}/zakony">← Všechny návrhy zákonů</a> · ${SUMMARY_NOTE}</p>
+      ${z ? billHTML(num, z, S[z.id]) : `<p class="note">Sněmovní tisk ${esc(jeden)} v přehledu návrhů zákonů není.</p>`}`;
+    return;
+  }
+  const st = (ui[`zakony-${num}`] ||= { text: q.get("q") || "", druh: "", limit: 30 });
+  const druh = (z) => (z.vladni ? "vlada" : z.predkladatele.length ? "poslanci" : "ostatni");
+  el.innerHTML = `<div class="filters">
+      <label class="grow">Název<input id="f-text" type="search" value="${esc(st.text)}" placeholder="např. daň"></label>
+      <label>Předkladatel<select id="f-druh">${[
+        ["", "všichni"],
+        ["vlada", "vláda"],
+        ["poslanci", "poslanci"],
+        ["ostatni", "Senát a kraje"],
+      ]
+        .map(([k, l]) => `<option value="${k}" ${k === st.druh ? "selected" : ""}>${l}</option>`)
+        .join("")}</select></label>
+    </div>
+    <p class="meta count" id="f-count"></p><div id="bills"></div>`;
+  const draw = () => {
+    const t = norm(st.text);
+    const rows = list.filter((z) => (!t || norm(`${z.nazev} ${z.uplny_nazev}`).includes(t)) && (!st.druh || druh(z) === st.druh));
+    el.querySelector("#f-count").textContent = `${fmtNum(rows.length)} návrhů zákonů · ${SUMMARY_NOTE}`;
+    el.querySelector("#bills").innerHTML =
+      rows.slice(0, st.limit).map((z) => billHTML(num, z, S[z.id])).join("") +
+      (rows.length > st.limit ? `<button class="btn more" id="more">Zobrazit další</button>` : "");
+    const more = el.querySelector("#more");
+    if (more) more.onclick = () => ((st.limit += 30), draw());
+  };
+  el.querySelector("#f-text").oninput = (e) => ((st.text = e.target.value), (st.limit = 30), draw());
+  el.querySelector("#f-druh").onchange = (e) => ((st.druh = e.target.value), (st.limit = 30), draw());
+  draw();
+}
+
+async function renderProposals(el, num, d, cil) {
+  const [n, sums] = await Promise.all([getJSON(`data/${num}/n/${d.id}.json`), getJSON(`data/${num}/nsum/${d.id}.json`)]);
+  if (!n || (!n.zakony.length && !n.pn.length)) {
+    el.innerHTML = `<p class="note">V tomto období nepodal${d.pohlavi === "M" ? "" : "a"} žádný návrh zákona ani písemný pozměňovací návrh.</p>`;
+    return;
+  }
+  const S = sums || {};
+  const key = `navrhy-${num}-${d.id}`;
+  const st = (ui[key] ||= { limit: 30 });
+  // odkaz z hledání (…/navrhy/sd123): PN musí být mezi zobrazenými
+  const poradi = cil ? n.pn.findIndex((p) => p.id === cil) : -1;
+  if (poradi >= st.limit) st.limit = Math.ceil((poradi + 1) / 30) * 30;
+  const zakonHTML = (z) => billHTML(num, z, S[z.id], d.id);
+  const pnHTML = (p) => {
+    const s = S[p.id];
+    const souv = s?.souvislost;
+    const prilepek =
+      souv === "nesouvisí" || souv === "sporné"
+        ? `<p class="flag"><strong>Možný přílepek${souv === "sporné" ? " (sporné)" : ""}:</strong> ${esc(s.duvod || "")} <span class="meta">${PRILEPEK_NOTE}</span></p>`
+        : "";
+    return `<section class="group summary" id="n-${esc(p.id)}"><header><div class="label">${fmtDate(p.datum)} · sněmovní dokument ${p.cislo} · k tisku ${p.ct}${
+      p.prednesen ? ` · přednesen ve 2. čtení (tisk ${esc(p.prednesen)})` : ""
+    }</div><h3>${esc(p.tisk || `Sněmovní tisk ${p.ct}`)}</h3></header>
+      ${p.popis ? `<p class="meta">Popis autora: ${esc(p.popis)}</p>` : ""}
+      ${proposalSummaryHTML(s, p.text)}
+      ${prilepek}
+      ${fileMetaHTML(p)}
+      <div class="links"><a href="${esc(p.url)}" target="_blank" rel="noopener"><strong>Pozměňovací návrh na psp.cz ↗</strong></a><a href="${esc(
+        p.tisk_url,
+      )}" target="_blank" rel="noopener">Projednávaný tisk ↗</a>${
+        p.soubor_url ? `<a href="${esc(p.soubor_url)}" target="_blank" rel="noopener">Text návrhu ↗</a>` : ""
+      }</div></section>`;
+  };
+  const draw = () => {
+    el.innerHTML = `<p class="meta count">${SUMMARY_NOTE}</p>
+      ${n.zakony.length ? `<h2>Návrhy zákonů (${fmtNum(n.zakony.length)})</h2>${n.zakony.map(zakonHTML).join("")}` : ""}
+      ${
+        n.pn.length
+          ? `<h2>Písemné pozměňovací návrhy (${fmtNum(n.pn.length)})</h2>${n.pn.slice(0, st.limit).map(pnHTML).join("")}
+             ${n.pn.length > st.limit ? `<button class="btn more" id="more">Zobrazit další</button>` : ""}`
+          : ""
+      }`;
+    const more = el.querySelector("#more");
+    if (more) more.onclick = () => ((st.limit += 30), draw());
+  };
+  draw();
+  const cilEl = cil && el.querySelector(`#n-${CSS.escape(cil)}`);
+  if (cilEl) {
+    cilEl.classList.add("target");
+    cilEl.scrollIntoView({ block: "start" });
+  }
+}
+
 // ---------------------------------------------------------------- statistiky
 
 /** Souhrn hlasování; starší data bez nových polí dopočítá z kódů. */
@@ -660,15 +827,31 @@ function loadPagefind() {
   return pagefindPromise;
 }
 
-function renderSearch(el, { num, osoba, name, pohlavi, global, initial = "" }) {
-  const st = (ui[`search-${num}-${osoba || "all"}`] ||= { q: initial, scope: "period" });
+// Jedno vyhledávací okénko pro projevy i návrhy (autor 13. 12. 2026); výběr „v čem“ jen tam,
+// kde jsou oba druhy obsahu.
+function renderSearch(el, { num, osoba, global, initial = "", projevy = true, navrhy = false }) {
+  const st = (ui[`search-${num}-${osoba || "all"}`] ||= { q: initial, scope: "period", druh: "" });
+  const obe = projevy && navrhy;
+  if (!obe) st.druh = navrhy ? "navrhy" : "projevy";
+  const VOLBY = [
+    ["", "v projevech i návrzích"],
+    ["projevy", "jen v projevech"],
+    ["navrhy", "jen v návrzích"],
+  ];
   el.innerHTML = `<div class="filters">
-      <label class="grow">${osoba ? `Hledat v tom, co ${pohlavi === "M" ? "řekl" : "řekla"} ${esc(name)}` : "Hledat ve všech projevech"}
+      <label class="grow">Hledat${obe ? "" : navrhy ? " v návrzích" : " v projevech"}
         <input type="search" id="q" value="${esc(st.q)}" placeholder="slovo nebo fráze"></label>
+      ${
+        obe
+          ? `<label>V čem<select id="druh">${VOLBY.map(
+              ([k, l]) => `<option value="${k}" ${k === st.druh ? "selected" : ""}>${l}</option>`
+            ).join("")}</select></label>`
+          : ""
+      }
       ${
         global
           ? `<label>Rozsah<select id="scope"><option value="period" ${st.scope === "period" ? "selected" : ""}>toto období</option>
-              <option value="all" ${st.scope === "all" ? "selected" : ""}>všechna období s projevy</option></select></label>`
+              <option value="all" ${st.scope === "all" ? "selected" : ""}>všechna období</option></select></label>`
           : ""
       }
     </div><p class="meta count" id="count"></p><ul class="results" id="res"></ul><button class="btn more" id="more" style="display:none">Další výsledky</button>`;
@@ -683,7 +866,7 @@ function renderSearch(el, { num, osoba, name, pohlavi, global, initial = "" }) {
       data
         .map((r) => {
           const url = "#" + (r.url.split("#")[1] || "");
-          return `<li><a href="${esc(url)}"><strong>${esc(r.meta.title)}</strong></a>
+          return `<li>${r.meta.typ ? `<div class="typ">${esc(r.meta.typ)}</div>` : ""}<a href="${esc(url)}"><strong>${esc(r.meta.title)}</strong></a>
             <div class="meta">${fmtDate(r.meta.datum)}</div><div>${r.excerpt}</div></li>`;
         })
         .join("")
@@ -708,6 +891,7 @@ function renderSearch(el, { num, osoba, name, pohlavi, global, initial = "" }) {
       return;
     }
     const filters = osoba ? { osoba: `${num}-${osoba}` } : st.scope === "period" ? { obdobi: String(num) } : {};
+    if (st.druh) filters.druh = st.druh;
     const r = await pf.search(q, { filters });
     if (mySeq !== seq) return;
     results = r.results;
@@ -722,6 +906,8 @@ function renderSearch(el, { num, osoba, name, pohlavi, global, initial = "" }) {
   };
   const sc = el.querySelector("#scope");
   if (sc) sc.onchange = (e) => ((st.scope = e.target.value), run());
+  const dr = el.querySelector("#druh");
+  if (dr) dr.onchange = (e) => ((st.druh = e.target.value), run());
   el.querySelector("#more").onclick = () => showMore(seq);
   if (st.q) run();
 }

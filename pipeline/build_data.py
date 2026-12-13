@@ -6,9 +6,11 @@ Výstup (dist/data):
   <obdobi>/votes.json             všechna hlasování období
   <obdobi>/o/<id_osoba>.json      detail osoby: kluby, statistiky, hlasování, seznam bodů s projevy
   <obdobi>/s/<id_osoba>.json.gz   plné texty projevů seskupené podle bodů
+  <obdobi>/n/<id_osoba>.json      návrhy zákonů a pozměňovací návrhy osoby (navrhy.py)
 Pomocné výstupy (state/work):
   groups-<obdobi>.jsonl.gz        vstupy pro shrnutí (osoba × bod)
   search-<obdobi>.jsonl.gz        záznamy pro fulltextový index
+  navrhy.json.gz                  texty návrhů pro shrnutí (navrhy.py)
 """
 
 from __future__ import annotations
@@ -623,8 +625,16 @@ def build(dist: Path | None = None, only_periods: set[int] | None = None) -> Non
         infos.append(build_period(period, people, schuze_tab, bods, steno_meta, dist, work))
     infos.sort(key=lambda i: i["num"], reverse=True)
     from .photos import sync_photos  # import až zde kvůli cyklu (photos používá write_json)
+    from . import navrhy
 
     sync_photos(people, dist, only_periods)
+    try:
+        n_zakony = navrhy.build(people, dist, work, {i["num"] for i in infos})
+        for i in infos:
+            if i["num"] in n_zakony:
+                i["n_zakony"] = n_zakony[i["num"]]
+    except Exception:  # noqa: BLE001 – přehled návrhů nesmí zastavit sestavení webu
+        log.exception("Návrhy: zpracování selhalo, web bude bez aktualizovaných návrhů")
     if fetch.stats["skipped_outage"]:
         log.warning(
             "psp.cz bylo během běhu nedostupné: %d požadavků přeskočeno, %d souborů použito ze starší cache",

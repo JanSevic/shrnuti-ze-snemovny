@@ -23,6 +23,12 @@ on:
       kontrola:
         description: "Kontrola správnosti dat pro období, např. 8 9 10 (prázdné = přeskočit)"
         default: ""
+      skript:
+        description: "Ladicí skript ze scripts/ s argumenty, např. probe_context.py 10 40 (prázdné = přeskočit)"
+        default: ""
+      claude:
+        description: "Pro ladicí skript nainstalovat Claude CLI a předat token předplatného (ano/ne) – spotřebuje limit"
+        default: "ne"
 
 permissions:
   contents: read
@@ -31,7 +37,7 @@ permissions:
 jobs:
   dump:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 240  # zkouška shrnutí návrhů přes Claude (dlouhé vstupy, Opus)
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -42,7 +48,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - name: Obnovení cache stažených dat
-        if: inputs.turny != '' || inputs.kontrola != ''
+        if: inputs.turny != '' || inputs.kontrola != '' || inputs.skript != ''
         uses: actions/cache/restore@v5
         with:
           path: cache
@@ -52,7 +58,12 @@ jobs:
         if: inputs.turny != ''
         env:
           PSP_CACHE_DIR: ${{ github.workspace }}/cache
-        run: PYTHONPATH=. python scripts/diag_turns.py ${{ inputs.rok }} ${{ inputs.organ }} ${{ inputs.turny }}
+          ROK: ${{ inputs.rok }}
+          ORGAN: ${{ inputs.organ }}
+          TURNY: ${{ inputs.turny }}
+        run: |
+          read -r -a turny <<<"$TURNY"
+          PYTHONPATH=. python scripts/diag_turns.py "$ROK" "$ORGAN" "${turny[@]}"
       - name: Stažení posledního hotového webu
         if: inputs.osoba != '' || inputs.kontrola != ''
         run: |
@@ -64,18 +75,39 @@ jobs:
           echo "::error::Nenalezen artefakt site"; exit 1
       - name: Výpis dat osoby
         if: inputs.osoba != ''
+        env:
+          OBDOBI: ${{ inputs.obdobi }}
+          OSOBA: ${{ inputs.osoba }}
         run: |
-          d="dist/data/${{ inputs.obdobi }}"
-          for f in "o/${{ inputs.osoba }}.json" "sum/${{ inputs.osoba }}.json"; do
+          [[ "$OBDOBI" =~ ^[0-9]+$ && "$OSOBA" =~ ^[0-9]+$ ]] || { echo "::error::Období a osoba musí být čísla"; exit 1; }
+          d="dist/data/$OBDOBI"
+          for f in "o/$OSOBA.json" "sum/$OSOBA.json"; do
             echo "===== $f"; cat "$d/$f" 2>/dev/null || echo "(chybí)"; echo
           done
-          f="s/${{ inputs.osoba }}.json.gz"
+          f="s/$OSOBA.json.gz"
           echo "===== $f"; (gzip -dc "$d/$f" 2>/dev/null || cat "$d/$f" 2>/dev/null || echo "(chybí)"); echo
           echo "===== KONEC"
       - name: Kontrola správnosti dat
         if: inputs.kontrola != ''
         env:
           PSP_CACHE_DIR: ${{ github.workspace }}/cache
+          KONTROLA: ${{ inputs.kontrola }}
         run: |
-          PYTHONPATH=. python scripts/audit.py ${{ inputs.kontrola }}
-          PYTHONPATH=. python scripts/audit_probe.py ${{ inputs.kontrola }}
+          read -r -a obd <<<"$KONTROLA"
+          PYTHONPATH=. python scripts/audit.py "${obd[@]}"
+          PYTHONPATH=. python scripts/audit_probe.py "${obd[@]}"
+      - name: Instalace Claude CLI
+        if: inputs.skript != '' && inputs.claude == 'ano'
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Ladicí skript
+        if: inputs.skript != ''
+        env:
+          PSP_CACHE_DIR: ${{ github.workspace }}/cache
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude == 'ano' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          SKRIPT: ${{ inputs.skript }}
+        # vstup přes proměnnou prostředí, ne vložením do příkazu (jinak by šel podstrčit další příkaz);
+        # rozdělí se jen na slova (název skriptu a argumenty), bez dalšího výkladu shellem
+        run: |
+          read -r -a args <<<"$SKRIPT"
+          case "${args[0]}" in */*|..*|"") echo "::error::Neplatný název skriptu"; exit 1 ;; esac
+          PYTHONPATH=. python "scripts/${args[0]}" "${args[@]:1}"

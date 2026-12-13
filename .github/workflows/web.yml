@@ -40,7 +40,8 @@ jobs:
 
       - name: Stažení posledního hotového webu z nočního běhu
         run: |
-          for id in $(gh run list --workflow nightly.yml --status success --limit 10 \
+          # jen z main – zkušební běh z jiné větve (bez nasazení) se nesmí dostat na web
+          for id in $(gh run list --workflow nightly.yml --branch main --status success --limit 10 \
                         --json databaseId --jq '.[].databaseId'); do
             if gh run download "$id" -n site -D dist 2>/dev/null; then
               echo "Použit web z nočního běhu $id"

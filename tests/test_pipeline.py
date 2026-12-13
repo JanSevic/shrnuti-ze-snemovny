@@ -7,7 +7,7 @@ import subprocess
 import sys
 import threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -63,7 +63,7 @@ def built(tmp_path_factory):
     site = tmp / "psp"
     fake_psp.build(site)
     port = _free_port()
-    srv = ThreadingHTTPServer(("127.0.0.1", port), partial(SimpleHTTPRequestHandler, directory=str(site)))
+    srv = ThreadingHTTPServer(("127.0.0.1", port), partial(fake_psp.Handler, directory=str(site)))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     # falešný `claude` – vrací shrnutí pro všechny skupiny v promptu
@@ -72,10 +72,21 @@ def built(tmp_path_factory):
     fake = bindir / "claude"
     fake.write_text(
         "#!/usr/bin/env python3\n"
-        "import sys, json, re\n"
+        "import sys, json, re, os\n"
         "prompt = sys.stdin.read()\n"
+        "a = sys.argv\n"
+        "system = open(a[a.index('--system-prompt-file') + 1], encoding='utf-8').read()\n"
+        "open(os.environ['FAKE_CLAUDE_LOG'], 'a').write(system + '\\n' + prompt + '\\n=====\\n')\n"
         "ids = re.findall(r'<skupina id=\"(g\\d+)\"', prompt)\n"
         "res = {i: ['Shrnutí bodu ' + i + '.', 'Druhá odrážka.'] for i in ids}\n"
+        "for i, n in re.findall(r'<navrh id=\"(t\\d+)\"[^>]*pocet_odrazek=\"(\\d+)\"', system + prompt):\n"
+        "    res[i] = ['Odrážka %d návrhu.' % k for k in range(int(n))]\n"
+        "for i in re.findall(r'<pn id=\"(\\d+)\"', prompt):\n"
+        "    res[i] = {'shrnuti': ['Mění návrh ' + i + '.'], 'souvislost': 'nesouvisí' if i == '502' else 'souvisí',\n"
+        "              'duvod': 'Návrh zavádí bonus, tisk upravuje mýto.' if i == '502' else '', 'autori': []}\n"
+        "print(json.dumps({'type':'rate_limit_event','rate_limit_info':{'unifiedWindows':{\n"
+        "    'five_hour':{'utilization':0.1,'resetsAt':4102444800,'status':'allowed'},\n"
+        "    'seven_day':{'utilization':0.05,'resetsAt':4102444800,'status':'allowed'}}}}))\n"
         "print(json.dumps({'type':'result','is_error':False,'result':'```json\\n'+json.dumps(res, ensure_ascii=False)+'\\n```'}))\n"
     )
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
@@ -89,6 +100,7 @@ def built(tmp_path_factory):
         PSP_REQUEST_DELAY="0",
         CLAUDE_CODE_OAUTH_TOKEN="test",
         SUMMARY_MIN_WORDS="10",
+        FAKE_CLAUDE_LOG=str(tmp / "prompts.txt"),
         PATH=f"{bindir}:{env['PATH']}",
         NO_PROXY="127.0.0.1,localhost",
         no_proxy="127.0.0.1,localhost",
@@ -176,6 +188,14 @@ def test_search_records_and_site(built):
         recs = [json.loads(line) for line in fh]
     assert any(r["osoba"] == "9-101" and "D35" in r["content"] for r in recs)
     assert (dist / "index.html").exists() and (dist / "app.js").exists()
+    # návrhy: plné texty pro hledání, návrh zákona s předkladateli na webu, PN s odkazem na kartu
+    with gzip.open(state / "work" / "search-navrhy-9.jsonl.gz", "rt") as fh:
+        nav = {r["url"]: r for r in (json.loads(line) for line in fh)}
+    z = nav["#/9/zakony?t=10"]
+    assert z["druh"] == "navrhy" and z["typ"] == "Návrh zákona" and set(z["osoba"]) == {"9-101", "9-102"}
+    assert z["title"] == "Sněmovní tisk 10: Novela z. o dálnicích"
+    pn = nav["#/9/o/101/navrhy/sd501"]
+    assert pn["typ"] == "Pozměňovací návrh" and pn["osoba"] == ["9-101"] and pn["datum"] == "2023-09-05"
 
 
 def test_parse_page_bold_speaker_without_link():
@@ -204,3 +224,57 @@ def test_photos(built):
     assert load(dist / "data" / "9" / "fotky.json") == [101]  # 102 má foto=1, ale soubor chybí
     assert (dist / "data" / "9" / "foto" / "101.jpg").read_bytes().startswith(b"\xff\xd8")
     assert load(dist / "data" / "7" / "fotky.json") == []
+
+
+def test_navrhy_data(built):
+    dist, state = built
+    novak = load(dist / "data" / "9" / "n" / "101.json")
+    assert [z["id"] for z in novak["zakony"]] == ["t10"]
+    z = novak["zakony"][0]
+    assert z["predlozeno"] == "2023-05-10" and [p["id"] for p in z["predkladatele"]] == [101, 102]
+    assert ["Organizace", "Poslanecká sněmovna"] in z["meta"] and z["mimo"] == []  # Sněmovna se nezvýrazňuje
+    pn = novak["pn"][0]
+    assert pn["id"] == "sd501" and pn["datum"] == "2023-09-05" and pn["popis"] == "Snížení rychlosti v tunelech"
+    assert pn["prednesen"] == "10/3"  # číslo SD je v souhrnném tisku 10/3
+    svob = load(dist / "data" / "9" / "n" / "102.json")
+    assert [z["id"] for z in svob["zakony"]] == ["t10"]
+    p2 = svob["pn"][0]
+    assert p2["datum"] == "2023-10-02" and p2["prednesen"] is None  # datum ze stránky SD (záloha)
+    assert {m[0] for m in p2["mimo"]} == {"Organizace", "Autor"}
+    ministr = load(dist / "data" / "9" / "n" / "200.json")
+    assert ministr["zakony"][0]["vladni"] and ministr["zakony"][0]["mimo"] == []  # ministerstvo se u vládních nehlásí
+    # přehled všech návrhů zákonů období (i Senát bez osoby na webu)
+    zakony = load(dist / "data" / "9" / "zakony.json")
+    assert [z["id"] for z in zakony] == ["t13", "t11", "t10", "t12"]
+    rozpocet = zakony[0]
+    assert rozpocet["vladni"] and rozpocet["dz_url"].endswith("idd=7013")  # důvodová zpráva ze samostatné přílohy
+    assert rozpocet["mimo"] == []  # ministerstvo se u vládních návrhů nehlásí
+    assert [x["url"][-4:] for x in rozpocet["podklady"]] == ["7014", "7015"]
+    assert zakony[2]["pn"] == 1 and zakony[2]["predkladatele"][0] == {"id": 101, "name": "Jan Novák"}
+    assert load(dist / "data" / "periods.json")["periods"][1]["n_zakony"] == 4
+    assert load(dist / "data" / "9" / "o" / "101.json")["navrhy"] == {"zakony": 1, "pn": 1}
+    assert not (dist / "data" / "9" / "n" / "103.json").exists()
+    assert (state / "work" / "navrhy.json.gz").exists()
+
+
+def test_navrhy_summaries(built):
+    dist, state = built
+    s = load(dist / "data" / "9" / "nsum" / "101.json")
+    assert s["t10"]["s"] == "ok" and len(s["t10"]["b"]) == 3  # krátká důvodová zpráva → 3 odrážky
+    assert s["sd501"] == {"s": "ok", "b": ["Mění návrh 501."], "souvislost": "souvisí", "autori": ["Jan Novák"]}
+    s2 = load(dist / "data" / "9" / "nsum" / "102.json")
+    assert s2["sd502"]["souvislost"] == "nesouvisí" and s2["sd502"]["duvod"].startswith("Návrh zavádí")
+    assert load(dist / "data" / "9" / "nsum" / "200.json")["t11"]["s"] == "ok"
+    zsum = load(dist / "data" / "9" / "zsum.json")
+    assert zsum["t10"]["s"] == "ok" and zsum["t12"] == {"s": "notext"}  # Senát: tisk bez souboru
+    status = load(dist / "data" / "summary-status.json")
+    assert status["navrhy"] == {"zakony_ok": 3, "zakony_notext": 1, "pn_ok": 2}
+    prompts = (dist.parent / "prompts.txt").read_text("utf-8")
+    rozpocet_prompt = next(p for p in prompts.split("=====") if '<navrh id="t13"' in p)
+    assert "schodek činí 250 mld. Kč" in rozpocet_prompt.split("<duvodova_zprava_obecna_cast>")[1]
+    assert "HDP poroste o 2,5 %" in rozpocet_prompt and "obranu dosáhnou 2 % HDP" in rozpocet_prompt
+    pn_prompt = next(p for p in prompts.split("=====") if '<pn id="501"' in p)
+    assert "<usneseni_vyboru" in pn_prompt and "140 km/h" in pn_prompt  # usnesení výboru jako kontext PN
+    beh = status["posledni_beh"]
+    assert beh["limit"]["pet_hodin"] == 0.1 and beh["fronty"]["navrhy"]["nova"] == 5
+    assert (state / "navrhy-summaries.jsonl.gz").exists() and (state / "limit.json").exists()
