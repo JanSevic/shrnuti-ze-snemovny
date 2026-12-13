@@ -188,6 +188,14 @@ def test_search_records_and_site(built):
         recs = [json.loads(line) for line in fh]
     assert any(r["osoba"] == "9-101" and "D35" in r["content"] for r in recs)
     assert (dist / "index.html").exists() and (dist / "app.js").exists()
+    # návrhy: plné texty pro hledání, návrh zákona s předkladateli na webu, PN s odkazem na kartu
+    with gzip.open(state / "work" / "search-navrhy-9.jsonl.gz", "rt") as fh:
+        nav = {r["url"]: r for r in (json.loads(line) for line in fh)}
+    z = nav["#/9/zakony?t=10"]
+    assert z["druh"] == "navrhy" and z["typ"] == "Návrh zákona" and set(z["osoba"]) == {"9-101", "9-102"}
+    assert z["title"] == "Sněmovní tisk 10: Novela z. o dálnicích"
+    pn = nav["#/9/o/101/navrhy/sd501"]
+    assert pn["typ"] == "Pozměňovací návrh" and pn["osoba"] == ["9-101"] and pn["datum"] == "2023-09-05"
 
 
 def test_parse_page_bold_speaker_without_link():

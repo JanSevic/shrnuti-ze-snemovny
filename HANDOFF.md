@@ -458,7 +458,17 @@ web běží, noční běh funguje. Aktuální stav:
   zákoníku (3 900 slov) zavádějící jediný trestný čin – tajné podání návykové látky (spiking);
   PN SD 2391/2392/2450/2613 mění zákon o rejstříku trestů (výpisy pro práci s dětmi, evidence,
   tábory) – podle kritéria v PROMPT_PN (Pl. ÚS 41/23: úzký vztah k předmětu nebo účelu)
-  výsledek odpovídá; čeká na vyjádření autora, zda kritérium měnit. (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
+  výsledek odpovídá; autor si nechal ověřit plný text nálezu (viz výše), kritérium beze změny.
+  **Web 13. 12. (autor):** z hlavičky odstraněn podtitul „· hlasování a projevy“ (i z `<title>`);
+  patička zmiňuje texty návrhů na psp.cz a shrnutí projevů i návrhů; **jedno vyhledávací okénko**
+  (záložka „Hledat“ u období i osoby) s volbou „v projevech i návrzích / jen v projevech / jen
+  v návrzích“ (volba jen tam, kde jsou oba druhy). Autor zvolil **plné texty návrhů** v indexu
+  (`navrhy.build` píše `state/work/search-navrhy-<obd>.jsonl.gz`: návrh zákona = úplný název,
+  navrhovatel a text, PN = popis a text bez přiloženého platného znění; filtr Pagefind `druh`,
+  u návrhu zákona `osoba` = všichni předkladatelé na webu). Odkaz z výsledku: návrh zákona →
+  `#/<obd>/zakony?t=<ct>` (jen ten tisk, odkaz zpět na všechny), PN → `#/<obd>/o/<osoba>/navrhy/sd<č>`
+  (karta zvýrazněná a odscrollovaná). Velikost indexu na skutečných datech zatím neověřena
+  (web 311 MB z 1 GB; odhad +desítky MB). (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
   Lepší zdroj než psp.cz (průzkum 10. 12.): soubory tisků a PN 9. a 10. období v plném

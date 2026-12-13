@@ -33,7 +33,7 @@ from pathlib import Path
 from lxml import html as LH
 
 from . import config, dokumenty, fetch, opendata
-from .build_data import write_json
+from .build_data import write_json, write_jsonl_gz
 from .unl import read_from_zip, to_date, to_int
 
 log = logging.getLogger(__name__)
@@ -547,6 +547,8 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
     for p in pns.values():
         n_pn[(p.obd, p.ct)] += 1
     names = {oid: opendata.person_name(o) for oid, o in people.osoby.items()}
+    # fulltext (autor 13. 12. 2026: hledat i v plných textech návrhů) – vlastní soubory vedle projevů
+    search: dict[int, list] = {obd: [] for obd in periods}
     for key in tisk_order:
         t, f = tisky[key], tisk_files.get(key)
         shown = [o for o in t.predkladatele if o in on_site[t.obd]] if t.zakon else []
@@ -578,6 +580,13 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
         zakony[t.obd].append(web)
         for o in shown:
             per_person[(t.obd, o)]["zakony"].append(web)
+        if (f or {}).get("text"):
+            search[t.obd].append({
+                "url": f"#/{t.obd}/zakony?t={t.ct}", "title": f"Sněmovní tisk {t.ct}: {t.nazev}",
+                "content": f"{t.uplny_nazev or ''}\n{t.navrhovatel or ''}\n{f['text']}", "datum": t.predlozeno or "",
+                "osoba": [f"{t.obd}-{o}" for o in shown], "obdobi": str(t.obd), "name": t.navrhovatel or "",
+                "druh": "navrhy", "typ": "Návrh zákona",
+            })
     for key in sorted(pns, key=lambda k: -k[1]):
         p, info, f = pns[key], pn_info.get(key) or {}, pn_files.get(key)
         t = tisky.get((p.obd, p.ct))
@@ -589,6 +598,16 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
         })
         if not shown:
             continue
+        if (f or {}).get("text"):
+            from .navrhy_shrnuti import pn_text  # bez přiloženého platného znění zákonů
+            autor = names.get(p.osoba, str(p.osoba))
+            search[p.obd].append({
+                "url": f"#/{p.obd}/o/{p.osoba}/navrhy/sd{p.cislo}",
+                "title": f"{autor}: pozměňovací návrh SD {p.cislo} k tisku {p.ct}" + (f" – {t.nazev}" if t else ""),
+                "content": f"{info.get('popis') or ''}\n{pn_text(f['text'])[0]}", "datum": info.get("datum") or "",
+                "osoba": [f"{p.obd}-{p.osoba}"], "obdobi": str(p.obd), "name": autor,
+                "druh": "navrhy", "typ": "Pozměňovací návrh",
+            })
         meta = (f or {}).get("meta") or []
         per_person[(p.obd, p.osoba)]["pn"].append({
             "id": f"sd{p.cislo}", "cislo": p.cislo, "ct": p.ct, "tisk": t.nazev if t else "",
@@ -617,6 +636,8 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
             detail["navrhy"] = {"zakony": len(data["zakony"]), "pn": len(data["pn"])}
             write_json(od, detail)
     work.mkdir(parents=True, exist_ok=True)
+    for obd, rows in search.items():
+        write_jsonl_gz(work / f"search-navrhy-{obd}.jsonl.gz", rows)
     with gzip.open(work / WORK_FILE, "wt", encoding="utf-8", compresslevel=6) as fh:
         json.dump(work_rows, fh, ensure_ascii=False)
     s = dict(st.stats)

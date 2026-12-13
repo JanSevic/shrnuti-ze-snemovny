@@ -49,7 +49,6 @@ h2 { font-size: 1.35rem; margin: 1.6rem 0 .6rem; }
 .top-in { max-width: 1200px; margin: 0 auto; padding: 1.1rem 2rem; display: flex; flex-wrap: wrap; gap: .75rem 2rem;
   align-items: center; justify-content: space-between; }
 .brand { font-family: var(--serif); font-size: 1.4rem; font-weight: 600; color: var(--on-navy); text-decoration: none; }
-.brand span { color: var(--on-navy-muted); font-weight: 400; }
 .brand:hover { color: var(--on-navy); }
 #period-nav label { display: flex; gap: .75rem; align-items: center; font-size: .8rem; letter-spacing: .08em;
   text-transform: uppercase; color: var(--on-navy-muted); }
@@ -227,6 +226,8 @@ mark { background: var(--mark); color: inherit; }
 .summary .flag { margin: .9rem 0 0; max-width: 760px; padding: .6rem .9rem; background: var(--soft);
   border-left: 3px solid var(--zdrz); }
 .summary .flag .meta { display: block; margin-top: .25rem; font-size: .86rem; }
+.group.target { outline: 2px solid var(--accent); outline-offset: 2px; scroll-margin-top: 1rem; }
+.results .typ { font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .filemeta { margin: .8rem 0 0; max-width: 760px; font-size: .92rem; }
 .filemeta summary { cursor: pointer; color: var(--accent); }
 .filemeta dl { margin: .5rem 0 0; display: grid; grid-template-columns: max-content 1fr; gap: .2rem 1rem; }

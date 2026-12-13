@@ -84,7 +84,7 @@ function periodsPhrase(nums, id) {
 const voteLabel = (c) => META.vote_codes[c] || (c === "?" ? "neznámo" : c);
 
 function setTitle(t) {
-  document.title = t ? `${t} – Shrnutí ze Sněmovny` : "Shrnutí ze Sněmovny – hlasování a projevy";
+  document.title = t ? `${t} – Shrnutí ze Sněmovny` : "Shrnutí ze Sněmovny";
 }
 
 // ---------------------------------------------------------------- router
@@ -154,7 +154,7 @@ async function renderPeriod(num, tab, q) {
     ["poslanci", "Poslanci"],
     ["ostatni", "Ostatní řečníci"],
     ...(info.n_zakony ? [["zakony", "Návrhy zákonů"]] : []),
-    ["hledat", "Hledat v projevech"],
+    ...(info.has_speeches || info.n_zakony ? [["hledat", "Hledat"]] : []),
   ];
   const head = `<h1>${info.num}. volební období</h1>
     <p class="meta">${info.od ? `${info.do ? "" : "od "}${fmtDate(info.od)}${info.do ? ` – ${fmtDate(info.do)}` : ""} · ` : ""}${fmtNum(
@@ -174,7 +174,9 @@ async function renderPeriod(num, tab, q) {
   }
   if (tab === "hledat") {
     app.innerHTML = head + `<div id="search"></div>`;
-    renderSearch(app.querySelector("#search"), { num, global: true, initial: q.get("q") || "" });
+    renderSearch(app.querySelector("#search"), {
+      num, global: true, initial: q.get("q") || "", projevy: !!info.has_speeches, navrhy: !!info.n_zakony,
+    });
     return;
   }
   const deputies = tab === "poslanci";
@@ -272,7 +274,8 @@ async function renderPerson(num, id, tab, key) {
   tabs.push(["projevy", "Projevy"], ["shrnuti", "Shrnutí"]);
   if (d.navrhy && (d.navrhy.zakony || d.navrhy.pn)) tabs.push(["navrhy", "Návrhy"]);
   tabs.push(["statistiky", "Statistiky"]);
-  if (info.has_speeches) tabs.push(["hledat", "Hledat"]);
+  const maNavrhy = !!(d.navrhy && (d.navrhy.zakony || d.navrhy.pn));
+  if (info.has_speeches || maNavrhy) tabs.push(["hledat", "Hledat"]);
   if (!tab || !tabs.some(([k]) => k === tab)) tab = tabs[0][0];
 
   const club = d.kluby?.length ? d.kluby[d.kluby.length - 1] : null;
@@ -342,9 +345,9 @@ async function renderPerson(num, id, tab, key) {
   if (tab === "hlasovani") await renderVotes(el, num, d);
   else if (tab === "projevy") await renderSpeeches(el, num, d, key);
   else if (tab === "shrnuti") await renderSummaries(el, num, d);
-  else if (tab === "navrhy") await renderProposals(el, num, d);
+  else if (tab === "navrhy") await renderProposals(el, num, d, key);
   else if (tab === "statistiky") renderStats(el, d, info);
-  else if (tab === "hledat") renderSearch(el, { num, osoba: id, name: d.name, pohlavi: d.pohlavi });
+  else if (tab === "hledat") renderSearch(el, { num, osoba: id, projevy: !!info.has_speeches, navrhy: maNavrhy });
 }
 
 async function otherPeriods(num, id) {
@@ -652,7 +655,7 @@ function billHTML(num, z, s, selfId) {
       : !selfId && z.navrhovatel
         ? `Navrhovatel: ${esc(z.navrhovatel)}`
         : "";
-  return `<section class="group summary"><header><div class="label">${fmtDate(z.predlozeno)} · sněmovní tisk ${z.ct}${
+  return `<section class="group summary" id="n-${esc(z.id)}"><header><div class="label">${fmtDate(z.predlozeno)} · sněmovní tisk ${z.ct}${
     z.vladni ? " · vládní návrh zákona" : ""
   }</div><h3>${esc(z.nazev)}</h3></header>
     ${z.uplny_nazev ? `<p class="meta">${esc(z.uplny_nazev)}</p>` : ""}
@@ -676,6 +679,13 @@ async function renderBills(el, num, q) {
     return;
   }
   const S = sums || {};
+  const jeden = q.get("t"); // odkaz z hledání: jen jeden tisk
+  if (jeden) {
+    const z = list.find((x) => String(x.ct) === jeden);
+    el.innerHTML = `<p class="meta count"><a href="#/${num}/zakony">← Všechny návrhy zákonů</a> · ${SUMMARY_NOTE}</p>
+      ${z ? billHTML(num, z, S[z.id]) : `<p class="note">Sněmovní tisk ${esc(jeden)} v přehledu návrhů zákonů není.</p>`}`;
+    return;
+  }
   const st = (ui[`zakony-${num}`] ||= { text: q.get("q") || "", druh: "", limit: 30 });
   const druh = (z) => (z.vladni ? "vlada" : z.predkladatele.length ? "poslanci" : "ostatni");
   el.innerHTML = `<div class="filters">
@@ -705,7 +715,7 @@ async function renderBills(el, num, q) {
   draw();
 }
 
-async function renderProposals(el, num, d) {
+async function renderProposals(el, num, d, cil) {
   const [n, sums] = await Promise.all([getJSON(`data/${num}/n/${d.id}.json`), getJSON(`data/${num}/nsum/${d.id}.json`)]);
   if (!n || (!n.zakony.length && !n.pn.length)) {
     el.innerHTML = `<p class="note">V tomto období nepodal${d.pohlavi === "M" ? "" : "a"} žádný návrh zákona ani písemný pozměňovací návrh.</p>`;
@@ -714,6 +724,9 @@ async function renderProposals(el, num, d) {
   const S = sums || {};
   const key = `navrhy-${num}-${d.id}`;
   const st = (ui[key] ||= { limit: 30 });
+  // odkaz z hledání (…/navrhy/sd123): PN musí být mezi zobrazenými
+  const poradi = cil ? n.pn.findIndex((p) => p.id === cil) : -1;
+  if (poradi >= st.limit) st.limit = Math.ceil((poradi + 1) / 30) * 30;
   const zakonHTML = (z) => billHTML(num, z, S[z.id], d.id);
   const pnHTML = (p) => {
     const s = S[p.id];
@@ -722,7 +735,7 @@ async function renderProposals(el, num, d) {
       souv === "nesouvisí" || souv === "sporné"
         ? `<p class="flag"><strong>Možný přílepek${souv === "sporné" ? " (sporné)" : ""}:</strong> ${esc(s.duvod || "")} <span class="meta">${PRILEPEK_NOTE}</span></p>`
         : "";
-    return `<section class="group summary"><header><div class="label">${fmtDate(p.datum)} · sněmovní dokument ${p.cislo} · k tisku ${p.ct}${
+    return `<section class="group summary" id="n-${esc(p.id)}"><header><div class="label">${fmtDate(p.datum)} · sněmovní dokument ${p.cislo} · k tisku ${p.ct}${
       p.prednesen ? ` · přednesen ve 2. čtení (tisk ${esc(p.prednesen)})` : ""
     }</div><h3>${esc(p.tisk || `Sněmovní tisk ${p.ct}`)}</h3></header>
       ${p.popis ? `<p class="meta">Popis autora: ${esc(p.popis)}</p>` : ""}
@@ -748,6 +761,11 @@ async function renderProposals(el, num, d) {
     if (more) more.onclick = () => ((st.limit += 30), draw());
   };
   draw();
+  const cilEl = cil && el.querySelector(`#n-${CSS.escape(cil)}`);
+  if (cilEl) {
+    cilEl.classList.add("target");
+    cilEl.scrollIntoView({ block: "start" });
+  }
 }
 
 // ---------------------------------------------------------------- statistiky
@@ -809,15 +827,31 @@ function loadPagefind() {
   return pagefindPromise;
 }
 
-function renderSearch(el, { num, osoba, name, pohlavi, global, initial = "" }) {
-  const st = (ui[`search-${num}-${osoba || "all"}`] ||= { q: initial, scope: "period" });
+// Jedno vyhledávací okénko pro projevy i návrhy (autor 13. 12. 2026); výběr „v čem“ jen tam,
+// kde jsou oba druhy obsahu.
+function renderSearch(el, { num, osoba, global, initial = "", projevy = true, navrhy = false }) {
+  const st = (ui[`search-${num}-${osoba || "all"}`] ||= { q: initial, scope: "period", druh: "" });
+  const obe = projevy && navrhy;
+  if (!obe) st.druh = navrhy ? "navrhy" : "projevy";
+  const VOLBY = [
+    ["", "v projevech i návrzích"],
+    ["projevy", "jen v projevech"],
+    ["navrhy", "jen v návrzích"],
+  ];
   el.innerHTML = `<div class="filters">
-      <label class="grow">${osoba ? `Hledat v tom, co ${pohlavi === "M" ? "řekl" : "řekla"} ${esc(name)}` : "Hledat ve všech projevech"}
+      <label class="grow">Hledat${obe ? "" : navrhy ? " v návrzích" : " v projevech"}
         <input type="search" id="q" value="${esc(st.q)}" placeholder="slovo nebo fráze"></label>
+      ${
+        obe
+          ? `<label>V čem<select id="druh">${VOLBY.map(
+              ([k, l]) => `<option value="${k}" ${k === st.druh ? "selected" : ""}>${l}</option>`
+            ).join("")}</select></label>`
+          : ""
+      }
       ${
         global
           ? `<label>Rozsah<select id="scope"><option value="period" ${st.scope === "period" ? "selected" : ""}>toto období</option>
-              <option value="all" ${st.scope === "all" ? "selected" : ""}>všechna období s projevy</option></select></label>`
+              <option value="all" ${st.scope === "all" ? "selected" : ""}>všechna období</option></select></label>`
           : ""
       }
     </div><p class="meta count" id="count"></p><ul class="results" id="res"></ul><button class="btn more" id="more" style="display:none">Další výsledky</button>`;
@@ -832,7 +866,7 @@ function renderSearch(el, { num, osoba, name, pohlavi, global, initial = "" }) {
       data
         .map((r) => {
           const url = "#" + (r.url.split("#")[1] || "");
-          return `<li><a href="${esc(url)}"><strong>${esc(r.meta.title)}</strong></a>
+          return `<li>${r.meta.typ ? `<div class="typ">${esc(r.meta.typ)}</div>` : ""}<a href="${esc(url)}"><strong>${esc(r.meta.title)}</strong></a>
             <div class="meta">${fmtDate(r.meta.datum)}</div><div>${r.excerpt}</div></li>`;
         })
         .join("")
@@ -857,6 +891,7 @@ function renderSearch(el, { num, osoba, name, pohlavi, global, initial = "" }) {
       return;
     }
     const filters = osoba ? { osoba: `${num}-${osoba}` } : st.scope === "period" ? { obdobi: String(num) } : {};
+    if (st.druh) filters.druh = st.druh;
     const r = await pf.search(q, { filters });
     if (mySeq !== seq) return;
     results = r.results;
@@ -871,6 +906,8 @@ function renderSearch(el, { num, osoba, name, pohlavi, global, initial = "" }) {
   };
   const sc = el.querySelector("#scope");
   if (sc) sc.onchange = (e) => ((st.scope = e.target.value), run());
+  const dr = el.querySelector("#druh");
+  if (dr) dr.onchange = (e) => ((st.druh = e.target.value), run());
   el.querySelector("#more").onclick = () => showMore(seq);
   if (st.q) run();
 }
