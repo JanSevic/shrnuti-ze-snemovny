@@ -86,12 +86,14 @@ def rozbor(raw: bytes) -> str:
 print("\n===== 4: SOUBORY BEZ TEXTU", flush=True)
 for obd in sorted(periods):
     bez = []
-    for side in sorted((navrhy.cache_dir(obd) / "soubory").glob("*.json")):
+    # *.meta.json jsou hlavičky HTTP od fetch.py, ne výsledek rozboru souboru
+    sidecary = [s for s in sorted((navrhy.cache_dir(obd) / "soubory").glob("*.json"))
+                if not s.name.endswith(".meta.json")]
+    for side in sidecary:
         info = json.loads(side.read_text("utf-8"))
         if not info.get("text"):
             bez.append(side)
-    print(f"\n-- {obd}. období: souborů s uloženým výsledkem "
-          f"{len(list((navrhy.cache_dir(obd) / 'soubory').glob('*.json')))}, bez textu {len(bez)}", flush=True)
+    print(f"\n-- {obd}. období: souborů s uloženým výsledkem {len(sidecary)}, bez textu {len(bez)}", flush=True)
     url_podle_idd = odkazy(obd)
     st = navrhy.Stahovani(30)
     druhy = Counter()

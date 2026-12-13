@@ -484,6 +484,14 @@ web běží, noční běh funguje. Aktuální stav:
   `<tisk|navrh|pn ...>`: název, předkladatelé/ministr, autor PN) – změna předkladatele nevede
   k novému shrnutí; PN se stejným textem se shrnou jednou. Ověření bodů 4 (soubory bez textu),
   9 a 10 (předkladatelé Rakušana) na skutečných datech: `scripts/probe_overeni.py`.
+  Výsledek běhu 49127500939 (13. 12., psp.cz velmi pomalé – `orig2.sqw` opakovaně neodpověděl do 3 min,
+  za 170 min staženo 307 souborů, odloženo 5739): 10. obd. – všech 154 stažených souborů (152 DOCX,
+  2 PDF s textovou vrstvou) má text; 9. obd. se k souborům nedostalo; pět tisků bez textu = stažení
+  selhalo, zkusí se znovu. Stránky dílčích tisků v cache (54) všechny se souborem, PN záloha nepoužita.
+  Rakušan: web dává 24, 25, 120, 138, 146, 205, 206, 214, 313 – 138 má jen `tisky.id_osoba`
+  (`predkladatel` prázdný, jediný předkladatel), 25 je vládní návrh (ministr vnitra, předložen ještě
+  vládou P. Fialy), který psp.cz v `tisky.sqw?nz=` (jen poslanecké) neuvádí; ministrům se vládní
+  návrhy zobrazují podle rozhodnutí autora – rozdíl je tedy v pořádku.
   (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
