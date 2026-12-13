@@ -306,6 +306,18 @@ class Stahovani:
         return fetch.decode_html(p.read_bytes()) if p and p.exists() else None
 
 
+def stranka_se_souborem(st: Stahovani, url: str, dest: Path, najdi):
+    """(html, výsledek najdi(html)) stránky z cache; když na ní soubor není (najdi vrátí None)
+    a kopie je starší než MIN_REFETCH_DAYS, stáhne ji znovu – soubor mohl mezitím přibýt
+    (hlavní stránka tisku, dílčí tisky, stránka PN; dílčí a PN doplněny po kontrole 13. 12. 2026)."""
+    html = st.page(url, dest)
+    nalez = najdi(html) if html else None
+    if html and nalez is None and (fetch.fetched_days_ago(dest) or 0) >= config.MIN_REFETCH_DAYS:
+        html = st.page(url, dest, refetch=True)
+        nalez = najdi(html) if html else None
+    return html, nalez
+
+
 def cache_dir(obd: int) -> Path:
     return config.CACHE_DIR / "navrhy" / str(obd)
 
@@ -449,16 +461,14 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
         obd, ct = key
         t = tisky[key]
 
+        def soubor_tisku(za):
+            url = tisk_url(obd, ct, za)
+            return stranka_se_souborem(st, url, cache_dir(obd) / f"tisk-{ct}-{za}.html",
+                                       lambda h: pick_file(parse_tisk_page(h, url), main_file_pattern(ct, za)))
+
         def za_file(za):
-            d2 = cache_dir(obd) / f"tisk-{ct}-{za}.html"
-            h2 = st.page(tisk_url(obd, ct, za), d2)
-            return pick_file(parse_tisk_page(h2, tisk_url(obd, ct, za)), main_file_pattern(ct, za)) if h2 else None
-        dest = cache_dir(obd) / f"tisk-{ct}-0.html"
-        html = st.page(tisk_url(obd, ct), dest)
-        f = pick_file(parse_tisk_page(html, tisk_url(obd, ct)), main_file_pattern(ct)) if html else None
-        if html and f is None and (fetch.fetched_days_ago(dest) or 0) >= config.MIN_REFETCH_DAYS:
-            html = st.page(tisk_url(obd, ct), dest, refetch=True)  # soubor mohl přibýt
-            f = pick_file(parse_tisk_page(html, tisk_url(obd, ct)), main_file_pattern(ct)) if html else None
+            return soubor_tisku(za)[1]
+        html, f = soubor_tisku(0)
         info = file_info(st, obd, f)
         if t.zakon and html and info and info.get("text") and (t.rozpocet or dz_index(info["text"].split("\n")) is None):
             info = with_attachments(st, obd, ct, html, info, t.rozpocet)
@@ -518,8 +528,14 @@ def build(people: opendata.People, dist: Path, work: Path, periods: set[int] | N
     # záloha: stránka PN, když v seznamu osoby chybí
     def load_sd(key):
         obd, cislo = key
-        html = st.page(sd_url(obd, cislo), cache_dir(obd) / f"sd-{cislo}.html")
-        return key, parse_sd(html, sd_url(obd, cislo)) if html else None
+        url = sd_url(obd, cislo)
+
+        def se_souborem(h):
+            info = parse_sd(h, url)
+            return info if info["soubor"] else None
+
+        html, info = stranka_se_souborem(st, url, cache_dir(obd) / f"sd-{cislo}.html", se_souborem)
+        return key, info or (parse_sd(html, url) if html else None)
 
     missing = sorted((k for k in pns if k not in pn_info), key=lambda k: -k[1])
     with ThreadPoolExecutor(workers) as ex:

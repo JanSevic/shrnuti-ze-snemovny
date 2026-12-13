@@ -707,3 +707,27 @@ def test_limit_jen_pro_model_ukonci_jen_jeho_frontu(tmp_path, monkeypatch):
         claude.call("x", "y", "opus")
     except claude.StopSummaries as exc:
         assert exc.jen_model
+
+
+def test_stranka_bez_souboru_se_po_tydnu_stahne_znovu(tmp_path, monkeypatch):
+    """Stránka dílčího tisku (usnesení výboru) nebo PN bez souboru se po MIN_REFETCH_DAYS stáhne
+    znovu – dřív zůstala v cache navždy (kontrola 13. 12. 2026)."""
+    from pipeline import fetch
+
+    dest = tmp_path / "tisk-5-2.html"
+    stranky = ["<p>bez souboru</p>", "<p>t000502.docx</p>"]
+    stazeno = []
+
+    def fake_fetch(url, d, **kw):
+        stazeno.append(url)
+        d.write_text(stranky[len(stazeno) - 1])
+        return d, True
+
+    monkeypatch.setattr(fetch, "fetch", fake_fetch)
+    st = navrhy.Stahovani(1)
+    najdi = lambda h: "t000502.docx" if "t000502" in h else None  # noqa: E731
+    assert navrhy.stranka_se_souborem(st, "u", dest, najdi)[1] is None and len(stazeno) == 1
+    monkeypatch.setattr(fetch, "fetched_days_ago", lambda p: 3)
+    assert navrhy.stranka_se_souborem(st, "u", dest, najdi)[1] is None and len(stazeno) == 1  # mladší než týden
+    monkeypatch.setattr(fetch, "fetched_days_ago", lambda p: 8)
+    assert navrhy.stranka_se_souborem(st, "u", dest, najdi)[1] == "t000502.docx" and len(stazeno) == 2
