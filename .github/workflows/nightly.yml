@@ -21,6 +21,10 @@ on:
       max_calls:
         description: "Strop počtu volání Claude v tomto běhu"
         default: "50"
+      nasadit:
+        description: "Nasadit web na GitHub Pages (vypnout pro zkoušku z větve – hotový web zůstane jen jako artefakt „site“)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write # GitHub Release „state“ s uloženými shrnutími
@@ -220,12 +224,19 @@ jobs:
           retention-days: 30
           include-hidden-files: true
 
+      - name: Velikost webu a indexu
+        run: |
+          du -sh dist dist/pagefind dist/data
+          du -sh dist/data/* | sort -h | tail -5
+
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'schedule' || inputs.nasadit
         with:
           path: dist
 
   deploy:
     needs: site
+    if: github.event_name == 'schedule' || inputs.nasadit
     runs-on: ubuntu-latest
     environment:
       name: github-pages
