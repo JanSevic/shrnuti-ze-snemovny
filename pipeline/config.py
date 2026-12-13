@@ -90,7 +90,7 @@ NAVRHY_PERIODS = {int(x) for x in os.environ.get("NAVRHY_PERIODS", "9,10").split
 NAVRHY_FETCH_MINUTES = float(os.environ.get("NAVRHY_FETCH_MINUTES", "60"))
 NAVRHY_MODEL = os.environ.get("NAVRHY_MODEL", "opus")
 NAVRHY_EFFORT = os.environ.get("NAVRHY_EFFORT", "high")
-NAVRHY_PROMPT_VERSION = "n3"  # n3: dokumentace k rozpočtu, shrnutí po dílech (zatím nic neshrnuto)
+NAVRHY_PROMPT_VERSION = "n4"  # n4: text návrhu zákona v systémovém promptu (zatím nic neshrnuto)
 # celý návrh do jednoho volání (asi 800 tis. tokenů, kontextové okno modelu je 1 mil.); delší návrhy
 # se shrnují po dílech (autor 10. 12. 2026)
 NAVRHY_MAX_SLOV = int(os.environ.get("NAVRHY_MAX_SLOV", "250000"))

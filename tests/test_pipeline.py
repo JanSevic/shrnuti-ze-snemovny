@@ -79,7 +79,7 @@ def built(tmp_path_factory):
         "open(os.environ['FAKE_CLAUDE_LOG'], 'a').write(system + '\\n' + prompt + '\\n=====\\n')\n"
         "ids = re.findall(r'<skupina id=\"(g\\d+)\"', prompt)\n"
         "res = {i: ['Shrnutí bodu ' + i + '.', 'Druhá odrážka.'] for i in ids}\n"
-        "for i, n in re.findall(r'<navrh id=\"(t\\d+)\"[^>]*pocet_odrazek=\"(\\d+)\"', prompt):\n"
+        "for i, n in re.findall(r'<navrh id=\"(t\\d+)\"[^>]*pocet_odrazek=\"(\\d+)\"', system + prompt):\n"
         "    res[i] = ['Odrážka %d návrhu.' % k for k in range(int(n))]\n"
         "for i in re.findall(r'<pn id=\"(\\d+)\"', prompt):\n"
         "    res[i] = {'shrnuti': ['Mění návrh ' + i + '.'], 'souvislost': 'nesouvisí' if i == '502' else 'souvisí',\n"

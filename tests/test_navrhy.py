@@ -289,8 +289,9 @@ def test_obri_navrh_po_dilech(monkeypatch, tmp_path):
     while q.hlava() is not None:
         q.krok()
     final = calls[-1]
-    assert final[0] == NS.PROMPT_ZAKON and final[1].count("<dilci_shrnuti") == len(dily)
-    assert "Dílčí bod 1." in final[1] and "V § 1 se slovo jedna" not in final[1]
+    assert final[0].startswith(NS.PROMPT_ZAKON + NS.ZAKON_DATA_UVOD) and final[0][len(NS.PROMPT_ZAKON):].count("<dilci_shrnuti") == len(dily)
+    assert final[1] == NS.ZAKON_ZPRAVA  # text návrhu je v systémovém promptu (cache promptu)
+    assert "Dílčí bod 1." in final[0] and "V § 1 se slovo jedna" not in final[0]
     assert q.entries() == {} and q._zakon_entry(_velky_tisk()) == {"s": "ok", "b": ["Jedna.", "Dvě.", "Tři."]}
     # znovu načtená fronta už nic neplánuje (vše je v úložišti)
     assert NS.NavrhyFronta({"tisky": [_velky_tisk()], "pn": []}, q.store).jobs == []
@@ -463,6 +464,40 @@ def test_davky_pn_k_obrimu_tisku_stejna_stala_cast(monkeypatch):
     assert velka["sys"] == mala["sys"] and "<duvodova_zprava_zvlastni_cast" not in velka["sys"]
     assert NS.wc(mala["msg"]) > NS.wc(velka["msg"])
     assert "Zdůvodnění 5." in mala["msg"] and "Zdůvodnění 0." in velka["msg"]
+
+
+def test_tolerance_odrazek_a_text_navrhu_v_systemovem_promptu(tmp_path, monkeypatch):
+    """Odrážka do 40 slov a počet odrážek o jednu jiný projdou bez opravy (autor 13. 12. 2026);
+    oprava posílá ve zprávě jen pokyn, text návrhu je v systémovém promptu (cache promptu)."""
+    monkeypatch.setattr(NS, "STORE", tmp_path / "s.jsonl.gz")
+    t = {"id": "10-t5", "obd": 10, "ct": 5, "vladni": False, "zakon": True, "nazev": "Malý", "uplny_nazev": "",
+         "predlozeno": "2026-01-01", "navrhovatel": "", "predkladatele": [], "shrnout": True, "osoby": [],
+         "soubor": "t000500.docx", "text": "Čl. I\nZměna.\nDůvodová zpráva\nObecná část\nDůvod."}
+    odpovedi = []
+    calls = []
+
+    def fake_call(prompt, system, model, effort=None):
+        calls.append((system, prompt))
+        return json.dumps({"t5": odpovedi.pop(0)})
+
+    monkeypatch.setattr(claude, "call", fake_call)
+    dlouha, moc_dlouha = "slovo " * 40, "slovo " * 41
+    # 3 požadované odrážky: 4 odrážky a 40 slov projdou napoprvé
+    odpovedi[:] = [["Mění."] * 3 + [dlouha]]
+    q = NS.NavrhyFronta({"tisky": [t], "pn": []}, {})
+    assert q.jobs[0]["n"] == 3
+    q.krok()
+    assert len(calls) == 1 and q.stats["opakovani"] == 0 and q.stats["nova"] == 1
+    assert "Důvod." in calls[0][0] and "Důvod." not in calls[0][1]
+    # 5 odrážek (o dvě víc) a 41 slov → oprava; zpráva bez textu návrhu
+    calls.clear()
+    odpovedi[:] = [["Mění."] * 4 + [moc_dlouha], ["Mění."] * 2]
+    q = NS.NavrhyFronta({"tisky": [t], "pn": []}, {})
+    q.krok()
+    q.krok()
+    assert len(calls) == 2 and q.stats["opakovani"] == 1 and q.stats["nova"] == 1
+    assert calls[1][0] == calls[0][0] and "Důvod." not in calls[1][1]
+    assert "bylo 5 odrážek" in calls[1][1] and "odrážky č. 5" in calls[1][1]
 
 
 def test_pn_autori_bez_duplicit():
