@@ -503,6 +503,15 @@ web běží, noční běh funguje. Aktuální stav:
   Tisky s textem 734 z 735, PN 1 997 z 3 954 (zbytek příště). 9. obd.: 197 souborů starého
   Wordu `.doc` bez textu, 10. obd.: 0. Web 437,6 MB z 950 MB (pagefind 251 MB, data 186 MB).
   Snímky (`scripts/nahledy.py` přes diag.yml, běh 49161314850): bez chyb JavaScriptu.
+  **Starý Word `.doc` (13. 12.):** `dokumenty.doc_text` čte Word 97–2003 (olefile, tabulka kusů
+  textu – piece table) bez dalších programů; neumí zašifrované soubory a Word 6/95. Dřívější `.doc`
+  bez textu se jednou stáhnou znovu (`DOC_VERSION`, klíč `doc_v` v sidecaru). Ověření
+  (`scripts/probe_doc.py 9`, běh 49164736157): 9. obd. 197 souborů `.doc`, text u 193, ukázky
+  čitelné. Bez textu zůstaly 240693-25561-39653, 244992-26055-40565, 244993-26056-40566,
+  248714-27231-42391 (příčina nezjištěna – zašifrování, starší formát nebo chyba stažení).
+  Přeškrtnutý (rušený) text z PN zůstává v textu vedle nového („5 10 %“), stejně jako dosud.
+  **Autor 13. 12. schválil sloučení `navrhy` do `main`;** návrhy jdou na web hned, shrnutí se
+  doplňují postupně v nočních bězích.
   (2) SD 1130/10 jméno předkladatele v textu vůbec nemá („podávám“, bez podpisu), proto
   Claude vrátil prázdné `autori`; do výstupu se teď vždy přidá i autor podle sd.zip (bez duplicit).
   Pole `autori` web zatím nezobrazuje. (3) Log „text pro kontext zkrácen na …“ ukazuje skutečnou délku.
