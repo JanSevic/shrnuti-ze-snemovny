@@ -236,7 +236,8 @@ jobs:
 
   deploy:
     needs: site
-    if: github.event_name == 'schedule' || inputs.nasadit
+    # always(): bez něj by se nasazení přeskočilo i při přeskočených/selhaných shrnutích (nepřímá závislost)
+    if: always() && needs.site.result == 'success' && (github.event_name == 'schedule' || inputs.nasadit)
     runs-on: ubuntu-latest
     environment:
       name: github-pages
