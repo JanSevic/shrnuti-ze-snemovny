@@ -861,3 +861,46 @@ def test_doc_bez_textu_se_prevede_znovu(tmp_path, monkeypatch):
     assert json.loads(side.read_text("utf-8"))["doc_v"] == navrhy.DOC_VERSION
     navrhy.file_info(st, 9, f)
     assert len(stazeno) == 1  # podruhé už z uloženého výsledku
+
+
+def test_soubeh_rozdeli_frontu_beze_zbytku(monkeypatch):
+    """Souběžné úlohy (SUMMARY_SHARD i/N) dostanou disjunktní části, dohromady celou frontu."""
+    from pipeline import config
+
+    tisky = [{"id": f"10-t{i}", "obd": 10, "ct": i, "vladni": False, "zakon": True, "nazev": "N", "uplny_nazev": "",
+              "predlozeno": f"2026-01-{i:02d}", "navrhovatel": "", "predkladatele": ["A B"], "shrnout": True,
+              "osoby": [1], "text": f"Čl. I\nZměna {i}.\nDůvodová zpráva\nObecná část\nDůvod {i}."} for i in range(1, 13)]
+    vse = sorted(j["id"] for j in NS.NavrhyFronta({"tisky": tisky, "pn": []}, {}).jobs)
+    casti = []
+    for i in range(3):
+        monkeypatch.setattr(config, "SUMMARY_SHARD", f"{i}/3")
+        casti.append(sorted(j["id"] for j in NS.NavrhyFronta({"tisky": tisky, "pn": []}, {}).jobs))
+    assert sorted(sum(casti, [])) == vse and len(vse) == 12
+    assert all(casti) and len(set(sum(casti, []))) == 12
+
+
+def test_slouceni_stavu(tmp_path, monkeypatch):
+    import gzip
+    import importlib.util
+    import json
+
+    spec = importlib.util.spec_from_file_location("sloucit", Path(__file__).parent.parent / "scripts" / "sloucit_stav.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    monkeypatch.chdir(tmp_path)
+
+    def zapis(p, recs):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(p, "wt", encoding="utf-8") as fh:
+            fh.writelines(json.dumps(r) + "\n" for r in recs)
+
+    zapis(tmp_path / "state" / "summaries.jsonl.gz", [{"h": "a", "b": ["stare"]}])
+    zapis(tmp_path / "casti/stav-0/summaries.jsonl.gz", [{"h": "a", "b": ["jine"]}, {"h": "b", "b": ["x"]}])
+    zapis(tmp_path / "casti/stav-1/navrhy-summaries.jsonl.gz", [{"h": "c", "b": ["y"]}])
+    (tmp_path / "state/limit.json").write_text(json.dumps({"okno": 100000.0, "automat": 0.3}))
+    (tmp_path / "casti/stav-1/limit.json").write_text(json.dumps({"okno": 100000.0, "automat": 0.5}))
+    m.main([tmp_path / "casti/stav-0", tmp_path / "casti/stav-1"])
+    s = m.nacti(tmp_path / "state" / "summaries.jsonl.gz")
+    assert s == {"a": {"h": "a", "b": ["stare"]}, "b": {"h": "b", "b": ["x"]}}
+    assert set(m.nacti(tmp_path / "state" / "navrhy-summaries.jsonl.gz")) == {"c"}
+    assert json.loads((tmp_path / "state/limit.json").read_text())["automat"] == 0.5

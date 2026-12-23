@@ -24,6 +24,7 @@ PŘEDCHOZÍHO volání a na konci běhu se stav zjistí ještě jedním krátký
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -257,6 +258,15 @@ def call(prompt: str, system: str, model: str, effort: str | None = None) -> str
             raise RuntimeError(f"Claude vrátil chybu: {msg[:300]}")
         return result
     raise StopSummaries(f"Nepodařilo se spustit Claude CLI: {last_err[:300]}")
+
+
+def v_casti(klic: str) -> bool:
+    """Patří úloha s tímto klíčem do části fronty této úlohy (SUMMARY_SHARD „i/N“)? Stálé rozdělení
+    podle hashe klíče, aby souběžné úlohy nikdy neshrnovaly totéž."""
+    if not config.SUMMARY_SHARD:
+        return True
+    i, n = (int(x) for x in config.SUMMARY_SHARD.split("/"))
+    return int(hashlib.sha1(klic.encode("utf-8")).hexdigest(), 16) % n == i
 
 
 def parse_json(text: str):

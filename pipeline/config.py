@@ -67,6 +67,9 @@ SUMMARY_MODEL = os.environ.get("SUMMARY_MODEL", "sonnet")
 # Pojistka počtu volání za běh. Hlavní brzdou je čerpání limitu předplatného (SUMMARY_*_MAX níže).
 SUMMARY_MAX_CALLS = int(os.environ.get("SUMMARY_MAX_CALLS", "1000"))
 SUMMARY_MAX_MINUTES = float(os.environ.get("SUMMARY_MAX_MINUTES", "180"))
+# souběžné shrnování (workflow „Jen shrnutí“): „i/N“ = tato úloha zpracuje jen i-tou z N částí fronty
+# (projevy po bodech, návrhy po tiscích); prázdné = celá fronta
+SUMMARY_SHARD = os.environ.get("SUMMARY_SHARD", "").strip()
 SUMMARY_BATCH_WORDS = int(os.environ.get("SUMMARY_BATCH_WORDS", "12000"))
 SUMMARY_BATCH_GROUPS = int(os.environ.get("SUMMARY_BATCH_GROUPS", "8"))
 SUMMARY_GROUP_MAX_WORDS = int(os.environ.get("SUMMARY_GROUP_MAX_WORDS", "60000"))

@@ -379,7 +379,7 @@ def summarize(dist: Path | None = None, run_llm: bool = True) -> None:
             continue
         if not g.get("uzavreno", True):  # neuzavřená schůze: data se ještě mohou změnit
             waiting.add(g["hash"])
-        elif g["hash"] not in pending_by_hash:
+        elif g["hash"] not in pending_by_hash and claude.v_casti(f"{g['period']}-{g['key']}"):
             pending_by_hash[g["hash"]] = g
     waiting -= set(pending_by_hash)
     speakers = defaultdict(set)

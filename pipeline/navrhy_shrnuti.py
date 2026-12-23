@@ -594,10 +594,17 @@ class NavrhyFronta:
         self.parts = {k: tisk_parts(t) for k, t in self.tisky.items()}
         self.keys: dict[str, str] = {}  # id položky → hash (pro zápis webu)
         self.velke: dict[str, dict] = {}  # obří návrhy shrnované po dílech
-        jobs = self._jobs()
+        jobs = [j for j in self._jobs() if claude.v_casti(self._klic_casti(j))]
         jobs.sort(key=lambda j: j["datum"])
         self.jobs = jobs  # pop() z konce = nejnovější
         self.todo: list[dict] = []
+
+    def _klic_casti(self, job: dict) -> str:
+        """Klíč pro rozdělení fronty mezi souběžné úlohy: tisk (díly obřího návrhu i dávky PN k témuž
+        tisku zůstanou v jedné úloze – navazují na sebe a sdílejí cache promptu)."""
+        if job["kind"] == "pn":
+            return "pn-%s-%s" % job["tisk"]
+        return "zakon-" + str(job["id"])
 
     @classmethod
     def load(cls) -> "NavrhyFronta":

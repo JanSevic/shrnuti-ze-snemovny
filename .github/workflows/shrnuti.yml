@@ -1,6 +1,8 @@
 # Jen shrnutí: bez stahování z psp.cz (data = artefakt „data“ z posledního úspěšného nočního
 # běhu z main, uchovává se 2 dny). Shrnutí uloží do GitHub Release „state“; na web je dostane
 # nejbližší noční běh. Ruční spuštění, např. když je potřeba rychle vyčerpat limit předplatného.
+# Souběh: frontu si rozdělí `soubeh` úloh (projevy po bodech, návrhy po tiscích), každá shrnuje svou
+# část; úloha „sloučení“ pak výsledky sjednotí a nahraje do Release najednou.
 name: Jen shrnutí
 
 on:
@@ -12,6 +14,9 @@ on:
       max_minutes:
         description: "Strop délky shrnování v minutách (úloha má limit 330 min)"
         default: "320"
+      soubeh:
+        description: "Počet souběžně shrnujících úloh (1–8)"
+        default: "4"
 
 permissions:
   contents: write # GitHub Release „state“ s uloženými shrnutími
@@ -29,10 +34,28 @@ env:
   GH_REPO: ${{ github.repository }}
 
 jobs:
+  rozdeleni:
+    runs-on: ubuntu-latest
+    outputs:
+      casti: ${{ steps.c.outputs.casti }}
+    steps:
+      - id: c
+        env:
+          N: ${{ inputs.soubeh }}
+        run: |
+          [[ "$N" =~ ^[1-8]$ ]] || { echo "::error::soubeh musí být 1–8"; exit 1; }
+          echo "casti=$(seq 0 $((N - 1)) | jq -sc .)" >> "$GITHUB_OUTPUT"
+
   summaries:
+    needs: rozdeleni
     runs-on: ubuntu-latest
     timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        cast: ${{ fromJSON(needs.rozdeleni.outputs.casti) }}
     env:
+      SUMMARY_SHARD: ${{ matrix.cast }}/${{ inputs.soubeh }}
       SUMMARY_MAX_CALLS: ${{ inputs.max_calls }}
       SUMMARY_MAX_MINUTES: ${{ inputs.max_minutes }}
       SUMMARY_MODEL: ${{ vars.SUMMARY_MODEL || 'sonnet' }}
@@ -74,6 +97,37 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: python -m pipeline summarize
 
-      - name: Uložení shrnutí do GitHub Release
+      - name: Výsledek této části
         if: always() && steps.stazeni.outcome == 'success'
-        run: scripts/stav-release.sh nahraj summaries.jsonl.gz navrhy-summaries.jsonl.gz limit.json
+        uses: actions/upload-artifact@v6
+        with:
+          name: stav-${{ matrix.cast }}
+          path: |
+            state/summaries.jsonl.gz
+            state/navrhy-summaries.jsonl.gz
+            state/limit.json
+          if-no-files-found: ignore
+          retention-days: 3
+
+  slouceni:
+    needs: summaries
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Stažení uložených shrnutí
+        id: stazeni
+        run: scripts/stav-release.sh stahni summaries.jsonl.gz navrhy-summaries.jsonl.gz limit.json
+
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: stav-*
+          path: casti
+
+      - name: Sloučení a uložení do GitHub Release
+        if: steps.stazeni.outcome == 'success'
+        run: |
+          ls casti
+          python scripts/sloucit_stav.py casti/*
+          scripts/stav-release.sh nahraj summaries.jsonl.gz navrhy-summaries.jsonl.gz limit.json
