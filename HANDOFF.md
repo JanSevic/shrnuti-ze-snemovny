@@ -566,6 +566,21 @@ web běží, noční běh funguje. Aktuální stav:
 - **Odloženo autorem:** jména adresátů ve shrnutích (viz část 5).
 - Větve `oprava-kontrola` (sloučená) a `ladeni-kontextu` (ladicí skript, nesloučit) zůstaly
   na GitHubu.
+- **Modely (23. 12. 2026):** aliasy `sonnet`/`opus` v CLI ukazují na Sonnet 5.6 / Opus 5.6 –
+  produkce je tedy používá bez změny kódu. Srovnání s 5.5 (`scripts/probe_modely.py`, diag běh
+  51410938366): kvalita srovnatelná, 5.6 stručnější a čtivější, spotřeba limitu podobná. Autor
+  rozhodl zůstat u aliasů (posunou se samy s novou verzí CLI).
+- **Workflow „Jen shrnutí“ (`shrnuti.yml`, 23. 12. 2026):** ruční spuštění bez stahování z psp.cz
+  (data = artefakt `data` posledního úspěšného nočního běhu, 2 dny). Vstup `soubeh` (1–8): frontu
+  si rozdělí N souběžných úloh podle hashe (`SUMMARY_SHARD` „i/N“: projevy po bodech, návrhy po
+  tiscích), úloha `slouceni` sjednotí úložiště (`scripts/sloucit_stav.py`) a nahraje do Release.
+  Sdílí skupinu `nightly` – GitHub drží jen jeden čekající běh skupiny, takže spuštění při čekajícím
+  nočním běhu ho zruší. Nenasazuje, na web shrnutí dá noční běh.
+  Zkušenost 23.–24. 12. (dvojnásobné limity): 1 vlákno nestihlo vyčerpat pětihodinové okno
+  (~2,6 % týdne/h); 8 úloh ho vyčerpalo za 55 min (5 229 skupin), jedno okno ≈ 8 % týdenního
+  limitu, takže brzdou je pětihodinové okno. Souběžná volání předplatné neodmítalo.
+- **Stav 24. 12. 2026:** všechny projevy z uzavřených schůzí shrnuté (úložiště 36 838 záznamů),
+  návrhy: zákony 729 ok / 1 bez textu, PN 3 049 ok / 924 bez textu – nic dalšího k shrnutí.
 
 ## Přiřazení vystoupení k bodům (oprava 14. 11. 2026)
 
